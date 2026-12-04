@@ -285,6 +285,7 @@
             </div>
             <div class="row" style="margin-top:.6rem">
                 <input id="newDrive" type="url" placeholder="Link do folderu na Dysku Google z nutami .pdf i nagraniami .mp3 (opcjonalnie)">
+                <input id="newPdf" type="url" placeholder="Link do PDF tej pieśni na Dysku – do forScore (opcjonalnie)">
             </div>
             <p class="hint num-hint" id="numberHint"></p>
 
@@ -336,7 +337,7 @@ const auth = getAuth(app);
 //   setlisty/archive/{id}     = { title, items, savedAt }
 // Setlisty przechowują kopię tytułu i numeru, więc późniejsza edycja pieśni nie psuje archiwum.
 
-const SLOT_COUNT = 4;
+const SLOT_COUNT = 5;
 const MIN_CHARS = 3;
 const CATEGORIES = ['SCHOLA', 'TRADYCYJNE'];
 
@@ -394,12 +395,12 @@ const driveOf = it => safeUrl(songs[it?.songId]?.driveUrl ?? it?.driveUrl);   //
 // Pozycja setlisty z AKTUALNYMI danymi pieśni (tytuł, numer, kategoria, link).
 // Kopia zapisana w setliście zostaje tylko na wypadek, gdyby pieśń usunięto z bazy.
 const live = it => ({ ...it, ...(songs[it?.songId] || {}) });
-const copyOf = it => ({ songId: it.songId || '', title: it.title || '', number: it.number || '', category: it.category || '', driveUrl: it.driveUrl || '' });
+const copyOf = it => ({ songId: it.songId || '', title: it.title || '', number: it.number || '', category: it.category || '', driveUrl: it.driveUrl || '', pdfUrl: it.pdfUrl || '' });
 const driveBtn = url => url ? `<a class="drive-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Nuty i nagrania na Dysku Google">${DRIVE_ICON}<span>Dysk</span></a>` : '';
 // która setlista trafia na którą stronę
 // Nazwy RAMEK (nie tytuły setlist). Ramka 1 zasila stronę Angelotti, ramka 2 – Katedralną scholę Gospel.
-const FRAME_NAMES = ['Angelotti', 'Gospel', 'Setlista 3', 'Setlista 4'];
-const FRAME_HINT = ['Wyświetlana na stronie Angelotti', 'Wyświetlana na stronie Katedralnej scholi Gospel', '', ''];
+const FRAME_NAMES = ['Angelotti', 'Gospel', 'Setlista 3', 'Setlista 4', 'Roraty / opcja'];
+const FRAME_HINT = ['Wyświetlana na stronie Angelotti', 'Wyświetlana na stronie Katedralnej scholi Gospel', '', '', 'Wyświetlana na stronach Angelotti i Gospel jako zakładka „Roraty / opcja”'];
 const frameLabel = i => `<span class="frame-label" title="${FRAME_HINT[i] || ''}">${FRAME_NAMES[i] || 'Setlista ' + (i + 1)}</span>`;
 
 const catBadge = c => CATEGORIES.includes(c) ? `<span class="cat ${c}">${c}</span>` : '';
@@ -464,7 +465,8 @@ function renderSongResults() {
             return `<li><div class="edit-song">
                 <input type="text" id="editNumber" value="${esc(s.number)}" placeholder="Nr">
                 <input type="text" id="editTitle" value="${esc(s.title)}" placeholder="Tytuł">
-                <input type="url" id="editDrive" class="drive-input" value="${esc(s.driveUrl || '')}" placeholder="Link do Dysku Google (opcjonalnie)">
+                <input type="url" id="editDrive" class="drive-input" value="${esc(s.driveUrl || '')}" placeholder="Link do folderu z materiałami na Dysku (opcjonalnie)">
+                <input type="url" id="editPdf" class="drive-input" value="${esc(s.pdfUrl || '')}" placeholder="Link do PDF tej pieśni na Dysku – do forScore (opcjonalnie)">
                 <div class="wide">
                     <select id="editCategory" style="width:auto">${CATEGORIES.map(c => `<option ${c === s.category ? 'selected' : ''}>${c}</option>`).join('')}</select>
                     <button class="btn btn-primary btn-sm" data-action="save-song" data-id="${s.id}">Zapisz</button>
@@ -474,7 +476,7 @@ function renderSongResults() {
             </div></li>`;
         }
         const link = safeUrl(s.driveUrl);
-        const inner = `${numBadge(s.number)}<span class="t">${esc(s.title)}</span>${link && isAdmin ? '<span class="has-drive" title="Ma link do Dysku">📁</span>' : ''}${catBadge(s.category)}`;
+        const inner = `${numBadge(s.number)}<span class="t">${esc(s.title)}</span>${link && isAdmin ? '<span class="has-drive" title="Ma link do materiałów">📁</span>' : ''}${safeUrl(s.pdfUrl) && isAdmin ? '<span class="has-drive" title="Ma link do PDF (forScore)">📄</span>' : ''}${catBadge(s.category)}`;
         return isAdmin
             ? `<li><button class="result" data-action="add" data-id="${s.id}" aria-label="Dodaj do setlisty: ${esc(s.title)}">${inner}<span class="plus" aria-hidden="true">+</span></button>
                    <button class="icon-btn" data-action="edit-song" data-id="${s.id}" aria-label="Edytuj pieśń">✎</button></li>`
@@ -617,7 +619,7 @@ async function addSong(id, btn) {
     }
     const items = itemsOf(slot);
     if (items.some(it => it.songId === id) && !confirm(`„${s.title}” jest już na tej setliście. Dodać drugi raz?`)) return;
-    items.push({ songId: id, title: s.title || '', number: s.number || '', category: s.category || '', driveUrl: s.driveUrl || '' });
+    items.push({ songId: id, title: s.title || '', number: s.number || '', category: s.category || '', driveUrl: s.driveUrl || '', pdfUrl: s.pdfUrl || '' });
     if (await saveSlotItems(activeSlot, items)) {
         toast(`+ ${s.title}`);
         // krótkie zielone ✓ na przycisku, żeby było widać, że dotknięcie zadziałało
@@ -701,7 +703,9 @@ document.addEventListener('click', async e => {
             if (!title) return toast('Tytuł nie może być pusty', true);
             const driveUrl = $('editDrive').value.trim();
             if (driveUrl && !safeUrl(driveUrl)) return toast('Link musi zaczynać się od https://', true);
-            if (await write(set(ref(db, `piesni/${id}`), { title, number: $('editNumber').value.trim(), category: $('editCategory').value, driveUrl }), '✔ Zapisano pieśń')) editingSongId = null;
+            const pdfUrl = $('editPdf').value.trim();
+            if (pdfUrl && !safeUrl(pdfUrl)) return toast('Link do PDF musi zaczynać się od https://', true);
+            if (await write(set(ref(db, `piesni/${id}`), { title, number: $('editNumber').value.trim(), category: $('editCategory').value, driveUrl, pdfUrl }), '✔ Zapisano pieśń')) editingSongId = null;
             return renderSongResults();
         }
         case 'delete-song':
@@ -826,13 +830,16 @@ $('addSongBtn').addEventListener('click', async () => {
     if (!title) return toast('Wpisz tytuł pieśni', true);
     const driveUrl = $('newDrive').value.trim();
     if (driveUrl && !safeUrl(driveUrl)) return toast('Link musi zaczynać się od https://', true);
+    const pdfUrl = $('newPdf').value.trim();
+    if (pdfUrl && !safeUrl(pdfUrl)) return toast('Link do PDF musi zaczynać się od https://', true);
     const exists = Object.values(songs).some(s => songKey(s.title, s.number) === songKey(title, number));
     if (exists && !confirm('Taka pieśń (ten sam tytuł i numer) już jest w bazie. Dodać mimo to?')) return;
     const taken = songsWithNumber(number);
     if (!exists && taken.length && !confirm(`Numer ${number} ma już pieśń „${taken[0].title}”. Dodać mimo to?`)) return;
-    if (await write(set(push(ref(db, 'piesni')), { title, number, category: $('newCategory').value, driveUrl }), `✔ Dodano: ${title}`)) {
+    if (await write(set(push(ref(db, 'piesni')), { title, number, category: $('newCategory').value, driveUrl, pdfUrl }), `✔ Dodano: ${title}`)) {
         $('newTitle').value = '';
         $('newDrive').value = '';
+        $('newPdf').value = '';
         $('newNumber').value = '';
         lastSuggested = '';
         updateNumberSuggestion();
