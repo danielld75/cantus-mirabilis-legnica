@@ -174,6 +174,13 @@
         .songs .num.none { background: #cfc8d3; }
         .songs .t { font-weight: 700; font-size: 1.08rem; }
         .songs .link { margin-left: 1.3em; }   /* ≈ 5 spacji za najdłuższym tytułem */
+        .songs.admin { grid-template-columns: auto auto max-content auto auto 1fr; }   /* kolumna PDF dla admina */
+        .songs.admin .pdf { margin-left: 1.3em; }
+        .songs.admin .link { margin-left: 0; }
+        .tabs { display: flex; gap: .45rem; flex-wrap: wrap; margin: 0 0 1rem; }
+        .tabs:empty { display: none; }
+        .tab { border: 2px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: .45rem 1.05rem; cursor: pointer; font-weight: 800; font-family: inherit; font-size: .95rem; }
+        .tab[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: #fff; }
         .songs .deco { display: flex; align-items: flex-end; gap: .55rem; min-width: 0; overflow: hidden; height: 40px; padding-left: .6rem; }
         .songs .deco svg { flex-shrink: 0; height: 34px; width: auto; opacity: .85; }
         .drive-btn {
@@ -232,6 +239,9 @@
             .songs .t { min-width: 60%; flex: 1; }
             .songs .link { margin-left: 0; }
             .songs .link:empty { display: none; }
+            .songs.admin { grid-template-columns: 1fr; }
+            .songs.admin .pdf { margin-left: 0; }
+            .songs .pdf:empty { display: none; }
             .songs .deco { display: none; }   /* na telefonie bez nutek */
         }
         @media (prefers-reduced-motion: reduce) {
@@ -239,6 +249,28 @@
             .photo .note { display: none; }
             .photo { transition: none; }
         }
+
+        /* ===== PRZYCISK PDF (tylko admin) + okienko wyboru forScore / przeglądarka ===== */
+        .pdf-btn {
+            display: inline-flex; align-items: center; gap: .4rem; flex-shrink: 0; min-height: 40px; cursor: pointer;
+            padding: .35rem .75rem; border-radius: 12px; background: #fff; color: #5a2a4a; border: 2px solid #e2cddb; font-weight: 800; font-size: .85rem; font-family: inherit;
+        }
+        .pdf-btn:hover { border-color: #5a2a4a; }
+        .pdf-btn svg { width: 20px; height: 20px; }
+        .pdf-dialog { border: 0; border-radius: 20px; padding: 1.5rem; width: min(440px, calc(100vw - 32px)); color: #24223a; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+        .pdf-dialog::backdrop { background: rgba(20,20,35,.45); }
+        .pdf-dialog h3 { margin: 0 0 .2rem; font-family: 'DM Serif Display', serif; font-size: 1.35rem; }
+        .pdf-dialog .sub { color: #6b6b7b; font-size: .9rem; margin: 0 0 1rem; }
+        .pd-btn {
+            display: flex; align-items: center; gap: .6rem; width: 100%; text-decoration: none; margin-top: .55rem;
+            padding: .85rem 1rem; border-radius: 14px; font-weight: 800; font-size: 1rem; border: 2px solid #e4e4ea; color: #24223a; background: #fff;
+        }
+        .pd-btn small { display: block; font-weight: 600; font-size: .78rem; color: #77778a; }
+        .pd-btn.primary { background: #5a2a4a; border-color: #5a2a4a; color: #fff; }
+        .pd-btn.primary small { color: rgba(255,255,255,.85); }
+        .pd-btn .ico { font-size: 1.4rem; }
+        .pd-hint { font-size: .84rem; color: #5d5d70; background: #f6f5f2; border-radius: 12px; padding: .7rem .85rem; margin: 1rem 0 0; line-height: 1.45; }
+        .pd-close { margin-top: 1rem; width: 100%; padding: .7rem; border-radius: 12px; border: 0; background: #ececf1; font-weight: 800; cursor: pointer; font-family: inherit; font-size: 1rem; }
     </style>
 </head>
 <body>
@@ -280,6 +312,7 @@
 
     <section class="card">
         <div class="songs-head"><h2>Śpiewamy</h2></div>
+        <div class="tabs" id="songTabs"></div>
         <div class="setlist-title" id="songsTitle"></div>
         <ol class="songs" id="songs"></ol>
         <div class="share-bar" id="shareBar" hidden>
@@ -354,7 +387,7 @@ const firebaseConfig = {
 };
 
 // UID admina – ten sam co w index.html. Dopóki stoi tu "WKLEJ...", każdy zalogowany jest adminem.
-const ADMIN_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
+const ADMIN_UID = 'WKLEJ_UID_DANIELA';
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
@@ -367,7 +400,8 @@ const auth = getAuth(app);
 //   Pieśni:                         setlisty/slots/1 (druga setlista ze strony Pieśni) + piesni/{id}.driveUrl
 const SONG_SLOT = 1;
 
-let members = {}, priv = {}, songSlot = null, songsDb = {};
+let members = {}, priv = {}, songSlots = [], songLabels = [], songTab = 0, songsDb = {};
+const curSlot = () => songSlots[songTab] || null;
 let isAdmin = false;
 let editingMemberId = null;
 let unsubPriv = null;
@@ -510,13 +544,65 @@ function notesFor(key) {
     return out;
 }
 
+
+// ================================================================
+//  PRZYCISK PDF – tylko dla admina. Otwiera okienko wyboru:
+//   • „Otwórz w forScore” – link forscore:// do utworu, który już jest w bibliotece forScore (szuka po tytule),
+//   • „Otwórz PDF w nowym oknie” – podgląd pliku z Dysku,
+//   • „Pobierz PDF (do forScore)” – bezpośredni plik; w Safari: Udostępnij → „Kopiuj do forScore”.
+//  Link do PDF dodajesz przy pieśni na stronie Pieśni (pole „Link do PDF …”).
+// ================================================================
+const pdfOf = it => safeUrl(songsDb[it?.songId]?.pdfUrl ?? it?.pdfUrl);
+function drivePdfLinks(u) {
+    const m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/) || (u.includes('drive.google.com') && u.match(/[?&]id=([\w-]+)/));
+    return m ? { view: `https://drive.google.com/file/d/${m[1]}/view`, direct: `https://drive.google.com/uc?export=download&id=${m[1]}` } : { view: u, direct: u };
+}
+const PDF_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 2.5 H14.5 L19 7 V21.5 H6 Z"/><path d="M14.5 2.5 V7 H19"/><path d="M14 11 V17 M14 11 L16.5 11.8"/><ellipse cx="12.4" cy="17.2" rx="1.7" ry="1.3" fill="currentColor"/></svg>`;
+const pdfBtn = it => pdfOf(it)
+    ? `<button type="button" class="pdf-btn" data-pdf-url="${esc(pdfOf(it))}" data-pdf-title="${esc(it.title)}" title="PDF – forScore lub przeglądarka">${PDF_ICON}<span>PDF</span></button>` : '';
+
+document.body.insertAdjacentHTML('beforeend', `
+<dialog class="pdf-dialog" id="pdfDialog" aria-labelledby="pdfDlgTitle">
+    <h3 id="pdfDlgTitle"></h3>
+    <p class="sub">Jak otworzyć nuty?</p>
+    <a class="pd-btn primary" id="pdfForscore"><span class="ico">🎼</span><span>Otwórz w forScore<small>gdy utwór jest już w bibliotece forScore</small></span></a>
+    <a class="pd-btn" id="pdfView" target="_blank" rel="noopener noreferrer"><span class="ico">📄</span><span>Otwórz PDF w nowym oknie<small>podgląd z Dysku Google</small></span></a>
+    <a class="pd-btn" id="pdfDirect" target="_blank" rel="noopener noreferrer"><span class="ico">⬇️</span><span>Pobierz PDF (do forScore)<small>potem: Udostępnij → „Kopiuj do forScore”</small></span></a>
+    <p class="pd-hint">Pierwszy raz? Wybierz „Pobierz PDF”, w Safari stuknij <b>Udostępnij</b> i <b>„Kopiuj do forScore”</b>. Żeby później działał przycisk „Otwórz w forScore”, utwór w forScore powinien mieć tytuł: <b id="pdfDlgName"></b></p>
+    <button type="button" class="pd-close" id="pdfDlgClose">Zamknij</button>
+</dialog>`);
+document.addEventListener('click', e => {
+    const b = e.target.closest('.pdf-btn');
+    if (!b) return;
+    const title = b.dataset.pdfTitle || '';
+    const links = drivePdfLinks(b.dataset.pdfUrl || '');
+    $('pdfDlgTitle').textContent = title;
+    $('pdfDlgName').textContent = title;
+    $('pdfForscore').href = `forscore://open?score=${encodeURIComponent(title)}`;
+    $('pdfView').href = links.view;
+    $('pdfDirect').href = links.direct;
+    $('pdfDialog').showModal();
+});
+$('pdfDlgClose').addEventListener('click', () => $('pdfDialog').close());
+$('pdfDialog').addEventListener('click', e => { if (e.target === $('pdfDialog')) $('pdfDialog').close(); });
+['pdfForscore', 'pdfView', 'pdfDirect'].forEach(id => $(id).addEventListener('click', () => setTimeout(() => $('pdfDialog').close(), 300)));
+
+// Zakładki setlist: główna + „Roraty / opcja” (ramka 5 na stronie Pieśni)
+const RORATY_SLOT = 4;
+
 function renderSongs() {
-    const items = itemsOf(songSlot).map(live);
-    $('songsTitle').textContent = songSlot?.title || '';
+    if (songTab >= songSlots.length) songTab = 0;
+    $('songTabs').innerHTML = songSlots.length > 1
+        ? songSlots.map((s, i) => `<button class="tab" data-song-tab="${i}" aria-pressed="${i === songTab}">${esc(songLabels[i])}</button>`).join('') : '';
+    const items = itemsOf(curSlot()).map(live);
+    $('songsTitle').textContent = curSlot()?.title || '';
+    $('songs').classList.toggle('admin', isAdmin);
     $('songs').innerHTML = items.length
         ? items.map((it, i) => `<li>
             <span class="num ${it.number ? '' : 'none'}">${it.number ? esc(it.number) : '–'}</span>
             <span class="t">${esc(it.title)}</span>
+            ${isAdmin ? `<span class="pdf">${pdfBtn(it)}</span>` : ''}
             <span class="link">${driveBtn(driveOf(it))}</span>
             <span class="deco">${notesFor((it.songId || it.title || '') + ':' + i)}</span>
         </li>`).join('')
@@ -524,7 +610,15 @@ function renderSongs() {
     $('shareBar').hidden = !isAdmin || !items.length;
 }
 
+$('songTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-song-tab]');
+    if (!b) return;
+    songTab = Number(b.dataset.songTab);
+    renderSongs();
+});
+
 function songText() {
+    const songSlot = curSlot();
     const lines = itemsOf(songSlot).map(live).map((it, i) => `${i + 1}. ${it.number ? `[${it.number}] ` : ''}${it.title}${driveOf(it) ? `\n    📁 ${driveOf(it)}` : ''}`);
     return `🎶 Katedralna schola Gospel – ${songSlot?.title || 'pieśni'}\n\n${lines.join('\n')}\n\nDo zobaczenia w niedzielę o 20:00!`;
 }
@@ -648,7 +742,14 @@ $('noAccessLogoutBtn').addEventListener('click', () => signOut(auth));
 
 // --- FIREBASE (podłączone na końcu, gdy wszystkie funkcje są gotowe) ---
 onValue(ref(db, 'gospel/members'), snap => { members = snap.val() || {}; renderAll(); });
-onValue(ref(db, 'setlisty/slots'), snap => { const raw = snap.val() || {}; songSlot = raw[SONG_SLOT] || null; renderSongs(); });
+onValue(ref(db, 'setlisty/slots'), snap => {
+    const raw = snap.val() || {};
+    songSlots = []; songLabels = [];
+    [[raw[SONG_SLOT], 'Gospel'], [raw[RORATY_SLOT], 'Roraty / opcja']].forEach(([s, label]) => {
+        if (s && itemsOf(s).length) { songSlots.push(s); songLabels.push(label); }
+    });
+    renderSongs();
+});
 onValue(ref(db, 'piesni'), snap => { songsDb = snap.val() || {}; renderSongs(); });
 
 const isAdminUser = u => !!u && (ADMIN_UID.startsWith('WKLEJ') || u.uid === ADMIN_UID);
