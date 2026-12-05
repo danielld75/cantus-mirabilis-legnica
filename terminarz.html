@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Terminarz – Cantus Mirabilis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --gold: #c9a24d;
+            --gold-soft: rgba(201,162,77,.14);
+            --panel: #171717;
+            --panel-2: #1e1e1e;
+            --text: #eaeaea;
+            --muted: #9a9a9a;
+            --line: rgba(255,255,255,.08);
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: radial-gradient(circle at top, #222, #000); color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh; }
+        button, input { font-family: inherit; font-size: 1rem; }
+        :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+        [hidden] { display: none !important; }
+
+        /* ===== MENU ===== */
+        .menu {
+            position: sticky; top: 0; z-index: 10; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap;
+            padding: .7rem 1rem; background: rgba(10,10,10,.85); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(201,162,77,.2);
+        }
+        .menu a {
+            display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; color: var(--text); font-weight: 600; font-size: .92rem;
+            padding: .5rem 1rem; border-radius: 999px; border: 1px solid rgba(201,162,77,.35);
+        }
+        .menu a:hover { background: var(--gold-soft); border-color: var(--gold); }
+        .menu a svg { width: 18px; height: 18px; color: var(--gold); }
+        .menu a.current { background: var(--gold); color: #111; border-color: var(--gold); }
+        .menu a.current svg { color: #111; }
+
+        header { text-align: center; padding: 2.6rem 1rem 1.6rem; }
+        header .eyebrow { letter-spacing: .3em; text-transform: uppercase; font-size: .78rem; color: var(--gold); opacity: .85; }
+        header h1 { font-family: 'Playfair Display', serif; color: var(--gold); font-size: clamp(2.4rem, 7vw, 3.4rem); margin: .3rem 0 .2rem; letter-spacing: 1px; }
+        header p { margin: 0; opacity: .75; }
+
+        main { max-width: 1100px; margin: 0 auto; padding: 0 1rem 4rem; display: grid; gap: 1.4rem; }
+        .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 1.4rem; }
+
+        /* ===== PANEL WYBORU ===== */
+        .controls { display: grid; grid-template-columns: auto auto 1fr auto; gap: 1rem; align-items: end; box-shadow: 0 0 60px rgba(201,162,77,.10); }
+        label.field { display: flex; flex-direction: column; gap: .35rem; font-size: .8rem; color: var(--muted); }
+        input[type=date] { background: #222; color: var(--text); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: .6rem .75rem; color-scheme: dark; }
+        .quick { display: flex; gap: .4rem; flex-wrap: wrap; align-self: end; }
+        .qbtn { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: .5rem .85rem; cursor: pointer; font-size: .85rem; }
+        .qbtn:hover { border-color: var(--gold); }
+        .print-btn {
+            display: inline-flex; align-items: center; gap: .5rem; background: var(--gold); color: #111; border: 0; border-radius: 12px;
+            padding: .75rem 1.2rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+        }
+        .print-btn:hover { filter: brightness(1.08); }
+        .controls-row2 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; align-items: center; padding-top: .9rem; border-top: 1px dashed var(--line); }
+        .filters { display: flex; gap: .4rem; flex-wrap: wrap; }
+        .fchip {
+            display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; border-radius: 999px; padding: .3rem .75rem .3rem .35rem;
+            background: #1d1d1d; border: 1px solid var(--line); color: var(--text); font-size: .85rem;
+        }
+        .fchip[aria-pressed="false"] { opacity: .38; }
+        .fchip[aria-pressed="false"] .tag { filter: grayscale(1); }
+        .toggle { display: inline-flex; align-items: center; gap: .45rem; font-size: .88rem; color: var(--muted); cursor: pointer; margin-left: auto; }
+        .toggle input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+        .tag {
+            display: inline-grid; place-items: center; min-width: 2.1em; height: 1.75em; padding: 0 .4em; border-radius: 7px;
+            background: var(--c); color: #0b0b0b; font-weight: 700; font-size: .85rem; letter-spacing: .3px;
+        }
+
+        /* ===== PODSUMOWANIE ===== */
+        .summary { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+        .summary .range { font-family: 'Playfair Display', serif; font-size: 1.25rem; color: var(--gold); margin-right: .6rem; }
+        .pill { display: inline-flex; align-items: center; gap: .4rem; background: #1d1d1d; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .7rem .25rem .3rem; font-size: .85rem; }
+        .pill b { font-size: 1rem; }
+
+        /* ===== TABELA WYDARZEŃ ===== */
+        .agenda { width: 100%; border-collapse: separate; border-spacing: 0 .45rem; }
+        .agenda th { text-align: left; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 0 .9rem .2rem; }
+        .month-row td {
+            padding: 1.2rem .2rem .3rem; font-family: 'Playfair Display', serif; font-size: 1.5rem; color: var(--gold); text-transform: capitalize;
+            border-bottom: 1px solid rgba(201,162,77,.3);
+        }
+        .ev td { background: var(--panel-2); padding: .85rem .9rem; vertical-align: top; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        .ev td:first-child { border-left: 5px solid var(--c); border-radius: 12px 0 0 12px; }
+        .ev td:last-child { border-right: 1px solid var(--line); border-radius: 0 12px 12px 0; }
+        .ev { --tint: color-mix(in srgb, var(--c) 9%, #1e1e1e); }
+        .ev td { background: var(--tint); }
+        .ev.today td { box-shadow: inset 0 0 0 1px rgba(201,162,77,.0); }
+        .ev.past { opacity: .55; }
+        .date { width: 7.5rem; white-space: nowrap; }
+        .date .d { font-family: 'Playfair Display', serif; font-size: 1.9rem; line-height: 1; }
+        .date .w { font-size: .8rem; color: var(--muted); text-transform: capitalize; margin-top: .15rem; }
+        .date .today-badge { display: inline-block; margin-top: .3rem; font-size: .68rem; font-weight: 700; background: var(--gold); color: #111; border-radius: 999px; padding: .1rem .5rem; }
+        .type { width: 12.5rem; }
+        .type .lbl { display: block; font-size: .85rem; margin-top: .35rem; color: var(--c); font-weight: 600; }
+        .time { width: 5rem; font-weight: 700; font-size: 1.15rem; white-space: nowrap; }
+        .what .t { font-weight: 600; font-size: 1.05rem; }
+        .what .p { color: var(--muted); font-size: .9rem; margin-top: .2rem; }
+        .what .std { font-size: .75rem; color: var(--muted); font-style: italic; margin-left: .4rem; }
+        .rep { list-style: circle; margin: .55rem 0 0; padding-left: 1.2rem; font-size: .9rem; }
+        .rep li { margin: .12rem 0; }
+        .rep li::marker { color: var(--gold); }
+        .rep li.note { list-style: none; font-size: .85em; opacity: .7; }
+        .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; }
+
+        .fmt-b { font-weight: 700; } .fmt-i { font-style: italic; } .fmt-u { text-decoration: underline; }
+        .fmt-red { color: #ff6b6b; } .fmt-blue { color: #6fb3ff; } .fmt-green { color: #7fd17f; } .fmt-gold { color: var(--gold); }
+        .fmt-yellow { color: #ffd84d; } .fmt-orange { color: #ffa94d; } .fmt-purple { color: #c49bff; } .fmt-gray { color: #9a9a9a; }
+
+        .print-head { display: none; }
+
+        /* ===== TELEFON: wiersze jako karty ===== */
+        @media (max-width: 760px) {
+            .controls { grid-template-columns: 1fr 1fr; }
+            .quick, .print-btn { grid-column: 1 / -1; }
+            .print-btn { justify-content: center; }
+            .toggle { margin-left: 0; }
+            .agenda thead { display: none; }
+            .agenda, .agenda tbody { display: block; }
+            .month-row, .month-row td { display: block; }
+            .ev { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .8rem; margin: .55rem 0; border-radius: 12px;
+                  border-left: 5px solid var(--c); background: var(--tint); padding: .8rem .9rem; }
+            .ev td, .ev td:first-child, .ev td:last-child { display: block; padding: 0; border: 0; border-radius: 0; background: none; width: auto; }
+            .ev .date { grid-row: span 2; }
+            .ev .type { grid-column: 2; }
+            .ev .time { grid-column: 3; grid-row: 1; text-align: right; }
+            .ev .what { grid-column: 2 / -1; }
+            .type .lbl { display: inline; margin: 0 0 0 .4rem; }
+        }
+
+        /* ===== WYDRUK / PDF ===== */
+        @media print {
+            @page { size: A4; margin: 13mm 12mm; }
+            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body { background: #fff; color: #1b1b1b; font-size: 10.5pt; }
+            .menu, header, .controls, .summary-card .hint, .no-print { display: none !important; }
+            main { padding: 0; gap: 0; max-width: none; }
+            .card { background: none; border: 0; padding: 0; box-shadow: none; }
+            .print-head { display: block; text-align: center; border-bottom: 2px solid #b08a3c; padding-bottom: 8pt; margin-bottom: 8pt; }
+            .print-head h1 { font-family: 'Playfair Display', serif; font-size: 20pt; margin: 0; color: #111; }
+            .print-head .r { font-size: 12pt; color: #7a5d1e; margin-top: 3pt; font-style: italic; }
+            .print-head .g { font-size: 8.5pt; color: #777; margin-top: 2pt; }
+            .summary { justify-content: center; margin-bottom: 4pt; }
+            .summary .range { display: none; }
+            .pill { background: #fff; border-color: #ddd; color: #222; }
+            .agenda { border-spacing: 0 3pt; }
+            .agenda th { color: #777; }
+            .month-row td { color: #7a5d1e; font-size: 14pt; padding-top: 9pt; border-bottom-color: #d7c49a; }
+            .ev { --tint: color-mix(in srgb, var(--c) 10%, #fff); break-inside: avoid; }
+            .ev td { border-color: #e6e6e6; color: #1b1b1b; padding: 5pt 7pt; }
+            .ev.past { opacity: 1; }
+            .date .d { font-size: 15pt; }
+            .date .w, .what .p, .what .std { color: #555; }
+            .type .lbl { color: #333; }
+            .tag { color: #111; }
+            .date .today-badge { display: none; }
+            .fmt-gold { color: #8a6a1f; } .fmt-yellow { color: #a07a00; } .fmt-gray { color: #666; }
+            .rep li::marker { color: #8a6a1f; }
+            thead { display: table-header-group; }
+        }
+        @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+</head>
+<body>
+
+<nav class="menu" aria-label="Menu">
+    <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10 H21 M8 3 V7 M16 3 V7"/></svg>
+        Kalendarz
+    </a>
+    <a href="repertuar.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18 V5 L20 3 V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+        Repertuar
+    </a>
+    <a href="driversi.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17 H3 V12 L5 7 H19 L21 12 V17 H19"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17 H14.5"/></svg>
+        Driversi
+    </a>
+    <a href="terminarz.html" class="current" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6 H21 M8 12 H21 M8 18 H21"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        Terminarz
+    </a>
+</nav>
+
+<header>
+    <div class="eyebrow">Chór Cantus Mirabilis</div>
+    <h1>Terminarz</h1>
+    <p>Próby, liturgie i koncerty – po kolei, dzień po dniu</p>
+</header>
+
+<main>
+    <section class="card controls">
+        <label class="field">Od<input type="date" id="from"></label>
+        <label class="field">Do<input type="date" id="to"></label>
+        <div class="quick">
+            <button class="qbtn" data-range="this">Ten miesiąc</button>
+            <button class="qbtn" data-range="next">Następny miesiąc</button>
+            <button class="qbtn" data-range="3m">Najbliższe 3 miesiące</button>
+            <button class="qbtn" data-range="year">Do końca roku</button>
+        </div>
+        <button class="print-btn" id="printBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9 V3 H18 V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14 H18 V21 H6 Z"/></svg>
+            Drukuj / PDF
+        </button>
+        <div class="controls-row2">
+            <div class="filters" id="filters" role="group" aria-label="Rodzaje wydarzeń"></div>
+            <label class="toggle"><input type="checkbox" id="showRep"> Pokaż repertuar</label>
+        </div>
+    </section>
+
+    <section class="card summary-card">
+        <div class="print-head">
+            <h1>Cantus Mirabilis – terminarz</h1>
+            <div class="r" id="printRange"></div>
+            <div class="g" id="printGen"></div>
+        </div>
+        <div class="summary" id="summary"></div>
+        <table class="agenda">
+            <thead><tr><th>Data</th><th>Rodzaj</th><th>Godz.</th><th>Wydarzenie</th></tr></thead>
+            <tbody id="rows"><tr><td colspan="4" class="empty">Wczytywanie terminarza…</td></tr></tbody>
+        </table>
+    </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyArjPTjW2VSW5F1jS5WtbyvQpjJDraJh1U",
+    authDomain: "cantus-calendar.firebaseapp.com",
+    databaseURL: "https://cantus-calendar-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "cantus-calendar",
+    storageBucket: "cantus-calendar.firebasestorage.app",
+    messagingSenderId: "241605051345",
+    appId: "1:241605051345:web:d3a2fb69447798456296f0",
+    measurementId: "G-BRV1GCH9HS"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// --- TE SAME TYPY, KOLORY I STAŁE PRÓBY CO W KALENDARZU (index.html) ---
+const TYPES = {
+    wyjazdLit:{ label: 'Wyjazdowy koncert i liturgia', letter: 'WLK', color: '#fdd835' },
+    wyjazd:   { label: 'Wyjazdowy koncert', letter: 'WK', color: '#c062d8' },
+    koncert:  { label: 'Koncert',           letter: 'K',  color: '#ef5350' },
+    liturgia: { label: 'Liturgia',          letter: 'L',  color: '#66bb6a' },
+    kanal:    { label: 'Kanał',             letter: 'Kn', color: '#ff8f3a' },
+    proba:    { label: 'Próba',             letter: 'P',  color: '#29b6f6' },
+    inne:     { label: 'Inne',              letter: '•',  color: '#90a4ae' }
+};
+const FILTER_ORDER = ['proba', 'liturgia', 'koncert', 'wyjazd', 'wyjazdLit', 'kanal', 'inne'];
+const DEFAULT_REHEARSAL = { weekdays: [2, 3], time: '19:30', title: 'Próba', place: 'Instytut' };
+const typeKey = t => TYPES[t] ? t : 'inne';
+
+let events = {}, skipped = {}, loaded = false;
+const active = new Set(FILTER_ORDER);
+const $ = id => document.getElementById(id);
+
+// --- POMOCNICZE ---
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtLong = s => parse(s).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+function plural(n, one, few, many) {
+    if (n === 1) return one;
+    const d = n % 10, t = n % 100;
+    return (d >= 2 && d <= 4 && (t < 12 || t > 14)) ? few : many;
+}
+const tag = t => `<span class="tag" style="--c:${TYPES[t].color}">${TYPES[t].letter}</span>`;
+
+// formatowanie znacznikami <b>, <red> itd. – tak jak w kalendarzu
+const FORMAT_TAGS = ['b', 'i', 'u', 'red', 'blue', 'green', 'gold', 'yellow', 'orange', 'purple', 'gray'];
+function formatText(raw) {
+    const src = String(raw ?? ''), re = /<(\/?)([a-z]+)>/gi, stack = [];
+    let out = '', last = 0, m;
+    while ((m = re.exec(src)) !== null) {
+        const isClose = m[1] === '/', name = m[2].toLowerCase();
+        if (!FORMAT_TAGS.includes(name)) continue;
+        out += esc(src.slice(last, m.index)); last = re.lastIndex;
+        if (!isClose) { stack.push(name); out += `<span class="fmt-${name}">`; }
+        else {
+            const pos = stack.lastIndexOf(name);
+            if (pos === -1) continue;
+            const closed = stack.splice(pos);
+            out += '</span>'.repeat(closed.length);
+            for (let i = 1; i < closed.length; i++) { stack.push(closed[i]); out += `<span class="fmt-${closed[i]}">`; }
+        }
+    }
+    return out + esc(src.slice(last)) + '</span>'.repeat(stack.length);
+}
+function renderRepertoire(text) {
+    const items = String(text || '').split(/\r?\n/).filter(l => l.trim())
+        .map(l => `<li${/^[ \t]/.test(l) ? ' class="note"' : ''}>${formatText(l.trim())}</li>`);
+    return items.length ? `<ul class="rep">${items.join('')}</ul>` : '';
+}
+
+// --- WYDARZENIA DNIA (zapisane + stała próba wt/śr) ---
+const listOf = v => !v ? [] : Array.isArray(v) ? v.filter(Boolean) : Object.values(v);
+function dayEvents(key) {
+    const list = listOf(events[key]).map(ev => ({ ...ev }));
+    const dow = parse(key).getDay();
+    if (DEFAULT_REHEARSAL.weekdays.includes(dow) && !skipped[key] && !list.some(ev => ev.type === 'proba')) {
+        list.push({ type: 'proba', time: DEFAULT_REHEARSAL.time, title: DEFAULT_REHEARSAL.title, place: DEFAULT_REHEARSAL.place, isDefault: true });
+    }
+    return list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+
+// --- ZAKRES DAT ---
+function setRange(kind) {
+    const t = new Date(); t.setHours(12);
+    let a, b;
+    if (kind === 'this') { a = new Date(t.getFullYear(), t.getMonth(), 1); b = new Date(t.getFullYear(), t.getMonth() + 1, 0); }
+    if (kind === 'next') { a = new Date(t.getFullYear(), t.getMonth() + 1, 1); b = new Date(t.getFullYear(), t.getMonth() + 2, 0); }
+    if (kind === '3m')   { a = t; b = new Date(t.getFullYear(), t.getMonth() + 3, t.getDate()); }
+    if (kind === 'year') { a = t; b = new Date(t.getFullYear(), 11, 31); }
+    $('from').value = ymd(a); $('to').value = ymd(b);
+    render();
+}
+document.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => setRange(b.dataset.range)));
+['from', 'to'].forEach(id => $(id).addEventListener('change', render));
+$('showRep').addEventListener('change', render);
+
+// --- FILTRY RODZAJÓW ---
+$('filters').innerHTML = FILTER_ORDER.map(t => `<button type="button" class="fchip" data-type="${t}" aria-pressed="true">${tag(t)}${TYPES[t].label}</button>`).join('');
+$('filters').addEventListener('click', e => {
+    const b = e.target.closest('[data-type]');
+    if (!b) return;
+    const t = b.dataset.type;
+    active.has(t) ? active.delete(t) : active.add(t);
+    if (!active.size) FILTER_ORDER.forEach(x => active.add(x));   // nie da się wyłączyć wszystkiego
+    document.querySelectorAll('.fchip').forEach(c => c.setAttribute('aria-pressed', active.has(c.dataset.type)));
+    render();
+});
+
+// --- RYSOWANIE ---
+function render() {
+    if (!loaded) return;
+    let from = $('from').value, to = $('to').value;
+    if (!from || !to) return;
+    if (to < from) [from, to] = [to, from];
+
+    const today = ymd(new Date());
+    const showRep = $('showRep').checked;
+    const counts = {};
+    let html = '', lastMonth = '', n = 0;
+
+    // maksymalnie ok. 3 lata, żeby przypadkowy zakres nie zawiesił strony
+    const end = parse(to), limit = new Date(parse(from)); limit.setFullYear(limit.getFullYear() + 3);
+    for (let d = parse(from); d <= end && d <= limit; d.setDate(d.getDate() + 1)) {
+        const key = ymd(d);
+        const list = dayEvents(key).filter(ev => active.has(typeKey(ev.type)));
+        if (!list.length) continue;
+
+        const month = d.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+        if (month !== lastMonth) { html += `<tr class="month-row"><td colspan="4">${month}</td></tr>`; lastMonth = month; }
+
+        list.forEach(ev => {
+            const t = typeKey(ev.type);
+            counts[t] = (counts[t] || 0) + 1; n++;
+            const cls = key === today ? 'today' : key < today ? 'past' : '';
+            html += `
+                <tr class="ev ${cls}" style="--c:${TYPES[t].color}">
+                    <td class="date"><div class="d">${d.getDate()}</div><div class="w">${d.toLocaleDateString('pl-PL', { weekday: 'long' })}</div>${key === today ? '<span class="today-badge">DZIŚ</span>' : ''}</td>
+                    <td class="type">${tag(t)}<span class="lbl">${TYPES[t].label}</span></td>
+                    <td class="time">${esc(ev.time || '')}</td>
+                    <td class="what">
+                        <div class="t">${formatText(ev.title || TYPES[t].label)}${ev.isDefault ? '<span class="std">stała próba</span>' : ''}</div>
+                        ${ev.place ? `<div class="p">📍 ${formatText(ev.place)}</div>` : ''}
+                        ${showRep ? renderRepertoire(ev.repertoire) : ''}
+                    </td>
+                </tr>`;
+        });
+    }
+
+    $('rows').innerHTML = html || `<tr><td colspan="4" class="empty">W wybranym okresie nie ma wydarzeń.</td></tr>`;
+    const rangeTxt = `${fmtLong(from)} – ${fmtLong(to)}`;
+    $('summary').innerHTML = `<span class="range">${rangeTxt}</span>` +
+        `<span class="pill"><b>${n}</b>&nbsp;${plural(n, 'wydarzenie', 'wydarzenia', 'wydarzeń')}</span>` +
+        FILTER_ORDER.filter(t => counts[t]).map(t => `<span class="pill">${tag(t)}<b>${counts[t]}</b></span>`).join('');
+    $('printRange').textContent = rangeTxt;
+    $('printGen').textContent = `Stan na ${fmtLong(today)}`;
+}
+
+// --- DRUKUJ / PDF ---
+$('printBtn').addEventListener('click', () => {
+    const old = document.title;
+    document.title = `Cantus Mirabilis – terminarz ${$('from').value} – ${$('to').value}`;   // nazwa pliku PDF
+    window.addEventListener('afterprint', () => { document.title = old; }, { once: true });
+    window.print();
+});
+
+// --- DANE Z KALENDARZA ---
+const isDateKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
+setRange('3m');
+onValue(ref(db, '/'), snap => {
+    const all = snap.val() || {};
+    events = {};
+    Object.keys(all).filter(isDateKey).forEach(k => events[k] = all[k]);
+    skipped = all.kalendarzUstawienia?.pominieteProby || {};
+    loaded = true;
+    render();
+}, () => { $('rows').innerHTML = `<tr><td colspan="4" class="empty">Nie udało się wczytać kalendarza.</td></tr>`; });
+</script>
+</body>
+</html>
