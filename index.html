@@ -237,6 +237,14 @@
             </svg>
             <span><strong>Gospel</strong><small>Katedralna schola Gospel</small></span>
         </a>
+        <!-- widoczne tylko dla Daniela Dziudy -->
+        <a href="organista.html" class="driversi-btn admin-link daniel-link" hidden>
+            <svg class="note-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 58 H56"/>
+                <path d="M14 58 V30 M22 58 V20 M32 58 V10 M42 58 V20 M50 58 V30" stroke-width="3.2"/>
+            </svg>
+            <span><strong>Organista Helpdesk</strong><small>Propozycje śpiewów, psalm i aklamacja na dziś</small></span>
+        </a>
     </nav>
 </header>
 
@@ -487,6 +495,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     });
 
     const isAdminUser = u => !!u && (ADMIN_UID.startsWith('WKLEJ') || u.uid === ADMIN_UID);
+    const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';   // Organista Helpdesk – tylko Daniel Dziuda
 
     onAuthStateChanged(auth, (user) => {
         isLogged = isAdminUser(user);
@@ -494,6 +503,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
         document.getElementById('adminFormArea').hidden = !isLogged;
         document.getElementById('noAccessArea').hidden = !user || isLogged;
         document.querySelectorAll('.admin-link').forEach(a => a.hidden = !isLogged);
+        document.querySelectorAll('.daniel-link').forEach(a => a.hidden = !(user && user.uid === DANIEL_UID));
         renderCalendar();
         if (selectedKey) showEvents(selectedKey, false);
     });
