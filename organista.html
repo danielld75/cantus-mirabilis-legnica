@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Organista Helpdesk – Cantus Mirabilis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold: #c9a24d;
+            --gold-soft: rgba(201,162,77,.14);
+            --panel: #171717;
+            --panel-2: #1f1f1f;
+            --text: #eaeaea;
+            --muted: #9a9a9a;
+            --line: rgba(255,255,255,.08);
+            --schola: #6fb3ff;
+            --trad: #e0a96d;
+            --danger: #e06666;
+            --ok: #7fd17f;
+            --red: #e57373;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: radial-gradient(circle at top, #222, #000); color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh; }
+        button, input { font-family: inherit; font-size: 1rem; }
+        :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+        [hidden] { display: none !important; }
+        a { color: var(--gold); }
+
+        header { text-align: center; padding: 3.5rem 1rem 1.5rem; position: relative; }
+        .back { position: absolute; left: 1rem; top: 1rem; text-decoration: none; color: var(--gold); font-size: .9rem; border: 1px solid rgba(201,162,77,.4); padding: .45rem .9rem; border-radius: 10px; }
+        .back:hover { background: var(--gold-soft); }
+        header svg { width: 70px; color: var(--gold); }
+        header h1 { font-family: 'Playfair Display', serif; color: var(--gold); font-size: 2.8rem; letter-spacing: 2px; margin: .4rem 0 .3rem; }
+        header p { opacity: .75; margin: 0; font-size: 1.05rem; }
+
+        main { max-width: 1000px; margin: 0 auto; padding: 0 1rem 4rem; display: grid; gap: 1.5rem; }
+        .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 1.5rem; }
+        .card h2 { font-family: 'Playfair Display', serif; color: var(--gold); font-weight: 500; font-size: 1.5rem; margin: 0 0 .3rem; }
+        .src { font-size: .82rem; color: var(--muted); margin: 0 0 1rem; }
+
+        /* ===== DATA ===== */
+        .datebar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; }
+        .datebar input[type=date] { background: #222; color: var(--text); border: 1px solid rgba(255,255,255,.15); border-radius: 10px; padding: .6rem .8rem; color-scheme: dark; }
+        .btn { background: transparent; color: var(--gold); border: 1px solid rgba(201,162,77,.45); border-radius: 10px; padding: .6rem .95rem; cursor: pointer; }
+        .btn:hover { background: var(--gold-soft); }
+        .btn.solid { background: var(--gold); color: #111; font-weight: 600; border-color: var(--gold); }
+        .btn.small { padding: .35rem .7rem; font-size: .85rem; }
+        .dayname { text-align: center; margin: 1rem 0 0; font-size: 1.15rem; }
+        .dayname small { display: block; color: var(--muted); font-size: .85rem; margin-top: .2rem; }
+
+        /* ===== ZAKŁADKI ===== */
+        .tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1.2rem; }
+        .tab { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: .55rem .9rem; cursor: pointer; text-align: left; max-width: 100%; }
+        .tab small { display: block; color: var(--muted); font-size: .75rem; margin-top: .15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+        .tab.active { border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }
+        .tab.active small { color: #d8c08a; }
+
+        .pane-title { font-family: 'Playfair Display', serif; font-size: 1.2rem; margin: 0 0 1rem; color: #f2e3bd; }
+
+        /* ===== PIEŚNI ===== */
+        .section h3 { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 1.3rem 0 .4rem; }
+        .section:first-of-type h3 { margin-top: 0; }
+        table.songs { width: 100%; border-collapse: collapse; font-size: .95rem; }
+        table.songs th { text-align: left; font-weight: 400; color: var(--muted); font-size: .75rem; padding: .25rem .4rem; border-bottom: 1px solid var(--line); }
+        table.songs td { padding: .5rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+        table.songs td.num, table.songs th.num { text-align: center; white-space: nowrap; color: var(--muted); font-size: .85rem; width: 3.6rem; }
+        table.songs td.db { width: 9.5rem; }
+        .song-title a { color: var(--text); text-decoration: none; }
+        .song-title a:hover { color: var(--gold); text-decoration: underline; }
+        .alt { display: block; color: var(--muted); font-size: .8rem; font-style: italic; }
+        .nr { display: inline-block; font-weight: 600; border-radius: 8px; padding: .12rem .5rem; margin: 0 .25rem .2rem 0; font-size: .9rem; background: rgba(127,209,127,.12); color: var(--ok); border: 1px solid rgba(127,209,127,.35); }
+        .nr.SCHOLA { background: rgba(111,179,255,.12); color: var(--schola); border-color: rgba(111,179,255,.4); }
+        .nr.TRADYCYJNE { background: rgba(224,169,109,.12); color: var(--trad); border-color: rgba(224,169,109,.4); }
+        .nr small { font-weight: 400; opacity: .8; font-size: .7rem; margin-left: .2rem; }
+        .nonr { color: var(--muted); font-size: .85rem; font-style: italic; }
+        .legend { font-size: .78rem; color: var(--muted); margin-top: 1rem; line-height: 1.5; }
+        .tools { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; margin-top: 1rem; }
+
+        /* ===== PSALM ===== */
+        .psalm-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; align-items: baseline; margin: 0 0 .6rem; }
+        .psalm-head h3 { margin: 0; font-size: .85rem; letter-spacing: .12em; color: var(--red); }
+        .psalm-head .sig { color: var(--red); font-size: .9rem; }
+        .refrain { background: var(--gold-soft); border-left: 3px solid var(--gold); border-radius: 0 12px 12px 0; padding: .7rem 1rem; margin: .4rem 0 1rem; }
+        .refrain .lbl { color: var(--red); font-weight: 600; margin-right: .3rem; }
+        .refrain .txt { font-weight: 600; font-size: 1.08rem; }
+        .refrain .dbline { margin-top: .45rem; font-size: .85rem; color: var(--muted); }
+        .verses { line-height: 1.65; font-size: 1rem; }
+        .verses p { margin: 0; }
+        .verses .ind { padding-left: 1.6rem; }
+        .verses .vn { color: var(--red); font-size: .7rem; display: inline-block; width: 1.6rem; vertical-align: super; }
+        .verses .star { color: var(--red); }
+        .verses .rep { color: var(--muted); font-style: italic; margin: .6rem 0 .8rem; }
+        .verses .rep .lbl { color: var(--red); font-style: normal; }
+        .verses .gap { height: .7rem; }
+        .block + .block { margin-top: 1.8rem; padding-top: 1.4rem; border-top: 1px dashed var(--line); }
+
+        .state { text-align: center; color: var(--muted); padding: 1.5rem .5rem; }
+        .state.err { color: var(--danger); }
+        .spinner { width: 28px; height: 28px; border: 3px solid rgba(201,162,77,.25); border-top-color: var(--gold); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto .6rem; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ===== LOGOWANIE ===== */
+        .login { max-width: 380px; margin: 0 auto; display: grid; gap: .7rem; }
+        .login input { background: #222; color: var(--text); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: .7rem .85rem; width: 100%; }
+        .account { text-align: center; color: var(--muted); font-size: .85rem; }
+        .account button { margin-left: .5rem; }
+
+        .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%) translateY(150%); background: #2a2a2a; border: 1px solid var(--gold); color: var(--text); padding: .7rem 1.2rem; border-radius: 12px; transition: transform .25s, opacity .25s; z-index: 50; opacity: 0; pointer-events: none; }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        @media (max-width: 640px) {
+            header h1 { font-size: 2.1rem; }
+            .card { padding: 1.1rem; }
+            table.songs .hide-sm { display: none; }
+            table.songs td.db { width: auto; }
+        }
+        @media print {
+            body { background: #fff; color: #000; }
+            .back, .datebar, .tools, .account, .tabs .tab:not(.active), #loginCard { display: none !important; }
+            .card { border: none; background: #fff; padding: 0; }
+            .card h2, .pane-title, .section h3 { color: #000; }
+            .nr { border: 1px solid #000; color: #000 !important; background: none !important; }
+            .refrain { background: none; }
+            .song-title a { color: #000; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <a class="back" href="index.html">← Strona główna</a>
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 58 H56"/>
+        <path d="M12 58 V30 M18 58 V22 M24 58 V16 M30 58 V10 M36 58 V10 M42 58 V16 M48 58 V22 M54 58 V30" stroke-width="3"/>
+        <path d="M12 30 l0 -3 M18 22 l0 -3 M24 16 l0 -3 M30 10 l0 -3 M36 10 l0 -3 M42 16 l0 -3 M48 22 l0 -3 M54 30 l0 -3" opacity=".6"/>
+    </svg>
+    <h1>Organista Helpdesk</h1>
+    <p>Propozycje śpiewów, psalm i aklamacja na wybrany dzień</p>
+</header>
+
+<main>
+    <section class="card" id="loginCard" hidden>
+        <h2 style="text-align:center">Logowanie</h2>
+        <p class="src" style="text-align:center" id="loginInfo">Strona dostępna tylko dla administratora.</p>
+        <div class="login" id="loginForm">
+            <input id="email" type="email" placeholder="E-mail" autocomplete="username">
+            <input id="password" type="password" placeholder="Hasło" autocomplete="current-password">
+            <button class="btn solid" id="loginBtn">Zaloguj</button>
+        </div>
+    </section>
+
+    <div id="app" hidden>
+        <section class="card">
+            <div class="datebar">
+                <button class="btn" id="prevDay" title="Poprzedni dzień">◀</button>
+                <input type="date" id="date">
+                <button class="btn" id="nextDay" title="Następny dzień">▶</button>
+                <button class="btn" id="todayBtn">Dziś</button>
+                <button class="btn" id="sundayBtn">Najbliższa niedziela</button>
+                <button class="btn" id="reloadBtn" title="Pobierz ponownie">⟳</button>
+            </div>
+            <p class="dayname" id="dayName"></p>
+        </section>
+
+        <section class="card" id="songsCard">
+            <h2>Propozycje śpiewów</h2>
+            <p class="src">Źródło: <a id="msLink" href="https://musicamsacram.pl/propozycje-spiewow/" target="_blank" rel="noopener">musicamsacram.pl</a> · numery z naszej bazy pieśni</p>
+            <div id="songs"></div>
+        </section>
+
+        <section class="card" id="psalmCard">
+            <h2>Psalm responsoryjny i aklamacja</h2>
+            <p class="src">Tekst z <a id="brLink" href="https://brewiarz.pl/" target="_blank" rel="noopener">brewiarz.pl</a> · numer refrenu z naszej bazy pieśni</p>
+            <div id="psalm"></div>
+        </section>
+
+        <p class="account"><span id="who"></span><button class="btn small" id="logoutBtn">Wyloguj</button></p>
+    </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyArjPTjW2VSW5F1jS5WtbyvQpjJDraJh1U",
+    authDomain: "cantus-calendar.firebaseapp.com",
+    databaseURL: "https://cantus-calendar-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "cantus-calendar",
+    storageBucket: "cantus-calendar.firebasestorage.app",
+    messagingSenderId: "241605051345",
+    appId: "1:241605051345:web:d3a2fb69447798456296f0",
+    measurementId: "G-BRV1GCH9HS"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+// Tylko Daniel Dziuda
+const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
+// Cloudflare Worker omijający CORS (dozwolone tylko musicamsacram.pl i brewiarz.pl)
+const PROXY = 'https://organista-proxy.daniel-dziuda.workers.dev/?url=';
+
+// Nic z tej strony nie jest zapisywane w bazie – propozycje i psalm są pobierane na żywo przy każdym otwarciu.
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Bez wielkości liter, interpunkcji i polskich znaków
+const norm = s => String(s ?? '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ---------- BAZA PIEŚNI (tylko odczyt) ----------
+let songs = {};
+let songIndex = [];   // [{n, tokens, song}]
+let lastData = null;  // ostatnio pobrane dane – do ponownego dopasowania numerów, gdy zmieni się baza
+
+onValue(ref(db, 'piesni'), snap => {
+    songs = snap.val() || {};
+    songIndex = Object.values(songs).filter(s => s && s.title).map(s => {
+        const n = norm(s.title);
+        return { n, tokens: new Set(n.split(' ')), song: s };
+    });
+    if (lastData) renderAll();
+});
+
+const stripExtras = t => String(t).replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+
+// Szuka pieśni w bazie: najpierw identyczny tytuł, potem początek / zawieranie, na końcu podobieństwo słów.
+function findInDb(...titles) {
+    const cands = [...new Set(titles.filter(Boolean).flatMap(t => [norm(t), norm(stripExtras(t))]).filter(n => n.length >= 3))];
+    if (!cands.length) return [];
+    for (const c of cands) {
+        const exact = songIndex.filter(x => x.n === c || norm(stripExtras(x.song.title)) === c);
+        if (exact.length) return exact.map(x => x.song);
+    }
+    for (const c of cands) {
+        if (c.length < 8) continue;
+        const part = songIndex.filter(x => x.n.length >= 8 && (x.n.startsWith(c) || c.startsWith(x.n)));
+        if (part.length) return part.map(x => x.song);
+    }
+    let best = [], bestScore = 0;
+    for (const c of cands) {
+        const ct = new Set(c.split(' ').filter(w => w.length > 2));
+        if (ct.size < 3) continue;
+        for (const x of songIndex) {
+            const xt = [...x.tokens].filter(w => w.length > 2);
+            if (xt.length < 3) continue;
+            const common = xt.filter(w => ct.has(w)).length;
+            const score = common / Math.max(ct.size, xt.length);
+            if (score > bestScore + 1e-9) { bestScore = score; best = [x.song]; }
+            else if (Math.abs(score - bestScore) < 1e-9 && score > 0) best.push(x.song);
+        }
+    }
+    return bestScore >= 0.8 ? best : [];
+}
+
+function numbersHtml(found) {
+    const withNr = found.filter(s => String(s.number ?? '').trim());
+    if (!withNr.length) return '<span class="nonr">brak numeru</span>';
+    const seen = new Set();
+    return withNr.filter(s => { const k = s.number + '|' + s.category; if (seen.has(k)) return false; seen.add(k); return true; })
+        .map(s => `<span class="nr ${esc(s.category || '')}" title="${esc(s.title)}${s.category ? ' – ' + esc(s.category) : ''}">${esc(s.number)}${s.category ? `<small>${s.category === 'SCHOLA' ? 'S' : s.category === 'TRADYCYJNE' ? 'T' : ''}</small>` : ''}</span>`).join('');
+}
+const numbersText = found => {
+    const n = [...new Set(found.map(s => String(s.number ?? '').trim()).filter(Boolean))];
+    return n.length ? n.join(', ') : 'brak numeru';
+};
+
+// ---------- POBIERANIE ----------
+async function fetchPage(url, encoding = 'utf-8') {
+    const r = await fetch(PROXY + encodeURIComponent(url));
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    const buf = await r.arrayBuffer();
+    return new TextDecoder(encoding).decode(buf);
+}
+const parseHtml = html => new DOMParser().parseFromString(html, 'text/html');
+
+// ----- musicamsacram.pl -----
+// Lista obchodów (z ID) jest na stronie głównej propozycji; pełne propozycje każdego obchodu są w /propozycje-spiewow/html/{ID}.
+// (Na stronie dnia zakładki inne niż dzień powszedni wymagają logowania – eksport html jest dostępny bez logowania.)
+const MS = 'https://musicamsacram.pl/propozycje-spiewow/';
+
+function parseSections(root, scope) {
+    const h2s = [...root.querySelectorAll('h2.page-header')].filter(h => !scope || h.closest('.tab-pane') === scope);
+    const sections = [];
+    for (const h of h2s) {
+        const wrap = h.nextElementSibling;
+        const table = wrap?.matches('table') ? wrap : wrap?.querySelector('table');
+        if (!table) continue;
+        const heads = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+        const rows = [...table.querySelectorAll('tbody tr')].map(tr => {
+            const tds = [...tr.children];
+            const a = tds[0]?.querySelector('a');
+            const title = (a ? a.textContent : tds[0]?.childNodes[0]?.textContent || '').trim();
+            const alt = tds[0]?.querySelector('em')?.textContent.trim() || '';
+            return { title, alt, href: a?.getAttribute('href') || '', cols: tds.slice(1).map(td => td.textContent.trim()) };
+        }).filter(r => r.title);
+        if (rows.length) sections.push({ name: h.textContent.trim(), heads: heads.slice(1), rows });
+    }
+    return sections;
+}
+
+function tabLabel(title) {
+    const t = norm(title);
+    if (/wspomnienie dowolne/.test(t)) return 'Wsp. dow.';
+    if (/wspomnienie/.test(t)) return 'Wspomnienie';
+    if (/uroczystosc/.test(t)) return /wigilij/.test(t) ? 'Uroczystość – wigilia' : 'Uroczystość';
+    if (/swieto/.test(t)) return 'Święto';
+    if (/niedziela/.test(t)) return 'Niedziela';
+    if (/wigilia/.test(t)) return 'Wigilia';
+    return 'Dzień powszedni';
+}
+
+async function loadSongs(iso) {
+    let list = [];
+    try {
+        const idx = parseHtml(await fetchPage(MS));
+        const seen = new Set();
+        idx.querySelectorAll('a[href]').forEach(a => {
+            const m = a.getAttribute('href').match(/\/propozycje-spiewow\/(\d+)-/);
+            const txt = a.textContent.replace(/\s+/g, ' ').trim();
+            const dm = txt.match(/^(.*)\((\d{4}-\d{2}-\d{2})\)$/);
+            if (m && dm && dm[2] === iso && !seen.has(m[1])) { seen.add(m[1]); list.push({ id: m[1], title: dm[1].trim() }); }
+        });
+    } catch (e) { /* spróbujemy strony dnia */ }
+
+    if (list.length) {
+        const variants = await Promise.all(list.map(async it => {
+            const doc = parseHtml(await fetchPage(`${MS}html/${it.id}`));
+            return { label: tabLabel(it.title), title: it.title, sections: parseSections(doc), url: `${MS}${it.id}` };
+        }));
+        return { url: `${MS}dzien/${iso}`, variants: variants.filter(v => v.sections.length) };
+    }
+
+    // Zapas: strona dnia (działa tylko dla zakładek dostępnych bez logowania)
+    const doc = parseHtml(await fetchPage(`${MS}dzien/${iso}`));
+    const tabLabels = {};
+    doc.querySelectorAll('a[href^="#x"]').forEach(a => { tabLabels[a.getAttribute('href').slice(1)] = a.textContent.trim(); });
+    const variants = [...doc.querySelectorAll('div.tab-pane[id^="x"]')].map(pane => {
+        const title = pane.querySelector('h2.page-header')?.textContent.trim() || '';
+        return { label: tabLabels[pane.id] || tabLabel(title), title, sections: parseSections(pane, pane), locked: !!pane.querySelector('.alert'), url: `${MS}dzien/${iso}` };
+    }).filter(v => v.sections.length || v.locked);
+    return { url: `${MS}dzien/${iso}`, variants };
+}
+
+// ----- brewiarz.pl -----
+const ROMAN = ['i','ii','iii','iv','v','vi','vii','viii','ix','x','xi','xii'];
+const brDir = (d, suffix = '') => `https://brewiarz.pl/${ROMAN[d.getMonth()]}_${String(d.getFullYear()).slice(2)}/${String(d.getDate()).padStart(2,'0')}${String(d.getMonth()+1).padStart(2,'0')}${suffix}/`;
+const fetchBr = url => fetchPage(url, 'iso-8859-2');
+
+function htmlToLines(html) {
+    let s = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+        .replace(/&ldquor;/g, '„').replace(/&rdquor;/g, '”')
+        .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>|<\/h\d>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+    const ta = document.createElement('textarea');
+    ta.innerHTML = s;
+    return ta.value.replace(/\r/g, '').replace(/\u00a0/g, ' ').split('\n').map(l => l.replace(/[ \t]+$/,''));
+}
+
+function parseReadings(html) {
+    const lines = htmlToLines(html);
+    const clean = l => l.trim();
+    const isPremium = l => /PREMIUM/i.test(l);
+    const blocks = [];
+    for (let i = 0; i < lines.length; i++) {
+        const L = clean(lines[i]);
+        if (L === 'PSALM RESPONSORYJNY') {
+            const b = { type: 'psalm', sig: '', refrain: '', lines: [] };
+            let j = i + 1;
+            while (j < lines.length && !clean(lines[j])) j++;
+            if (j < lines.length && !/^Refren/i.test(clean(lines[j]))) { b.sig = clean(lines[j]); j++; }
+            // dopisek „(R.: por. …)” bywa w osobnej linii przed refrenem
+            for (let k = j; k < lines.length && k < j + 6; k++) {
+                const t = clean(lines[k]);
+                if (/^Refren/i.test(t)) break;
+                if (/^\(R\./.test(t)) { b.sig += ' ' + t; lines[k] = ''; }
+            }
+            for (; j < lines.length; j++) {
+                const t = clean(lines[j]);
+                if (/^(GRADUALE|DRUGIE CZYTANIE|II Czytanie|AKLAMACJA PRZED EWANGELI|EWANGELIA|SEKWENCJA|TRZECIE CZYTANIE|CZWARTE CZYTANIE|PIĄTE CZYTANIE|SZÓSTE CZYTANIE|SIÓDME CZYTANIE|EPISTOŁA|PIERWSZE CZYTANIE|Aklamacja$|Alleluia$)/.test(t)) break;
+                if (isPremium(t)) continue;
+                b.lines.push(lines[j]);
+            }
+            const r = b.lines.map(clean).find(t => /^Refren:/i.test(t));
+            b.refrain = r ? r.replace(/^Refren:\s*/i, '') : '';
+            blocks.push(b); i = j - 1;
+        } else if (/^AKLAMACJA PRZED EWANGELI/.test(L)) {
+            const b = { type: 'akl', sig: '', lines: [] };
+            let j = i + 1;
+            for (; j < lines.length; j++) {
+                const t = clean(lines[j]);
+                if (/^(ALLELUIA|EWANGELIA|Ewangelia$|TRACTUS|SEKWENCJA)/.test(t)) break;
+                if (isPremium(t)) continue;
+                if (!b.sig && !b.lines.some(l => l.trim()) && /^(por\.\s*)?[1-3]?\s?[A-ZŁŚŻ][a-ząćęłńóśźż]{0,3}\s+\d/i.test(t)) { b.sig = t; continue; }
+                b.lines.push(lines[j]);
+            }
+            blocks.push(b); i = j - 1;
+        }
+    }
+    return blocks;
+}
+
+const linkLabel = a => a.textContent.replace(/\s+/g, ' ').trim();
+
+async function loadPsalm(date) {
+    const dir = brDir(date);
+    const dd = dir.match(/\/(\d{4})\/$/)[1];
+    const out = [];
+    let idxDoc = null;
+    try { idxDoc = parseHtml(await fetchBr(dir + 'index.php3')); } catch (e) { if (e.status !== 404) throw e; }
+
+    // Dni z wyborem oficjum (np. wspomnienie dowolne): osobne foldery 2112p, 2112w ...
+    const sub = [];
+    if (idxDoc) {
+        idxDoc.querySelectorAll('a[href]').forEach(a => {
+            const m = a.getAttribute('href').match(new RegExp(`^\\.\\./(${dd}[a-z0-9]+)/index\\.php3`));
+            if (m && !sub.some(s => s.dir === m[1])) sub.push({ dir: m[1], label: linkLabel(a) });
+        });
+    }
+    const pages = sub.length
+        ? sub.map(s => ({ url: dir.replace(/\d{4}\/$/, s.dir + '/') + 'czyt.php3', label: s.label }))
+        : [{ url: dir + 'czyt.php3', label: '' }];
+
+    for (const p of pages) {
+        let html;
+        try { html = await fetchBr(p.url); } catch (e) { if (e.status === 404) continue; throw e; }
+        const blocks = parseReadings(html);
+        if (blocks.some(b => b.type === 'psalm')) { out.push({ ...p, blocks }); continue; }
+        // Kilka Mszy (Wigilia, Boże Narodzenie...): czyt2.php3?u=N
+        const doc = parseHtml(html);
+        const masses = [];
+        doc.querySelectorAll('a[href^="czyt2.php3?u="]').forEach(a => {
+            const h = a.getAttribute('href').split('#')[0];
+            if (!masses.some(m => m.h === h)) masses.push({ h, label: linkLabel(a) });
+        });
+        for (const m of masses) {
+            const url = p.url.replace(/czyt\.php3$/, m.h);
+            try {
+                const b = parseReadings(await fetchBr(url));
+                if (b.length) out.push({ url, label: [p.label, m.label].filter(Boolean).join(' – '), blocks: b });
+            } catch (e) { if (e.status !== 404) throw e; }
+        }
+    }
+    return { url: dir + 'czyt.php3', variants: out };
+}
+
+// ---------- STAN ----------
+let current = { iso: '', songs: null, psalm: null, songsErr: null, psalmErr: null, songTab: 0, psalmTab: 0 };
+let loadToken = 0;
+
+const toIso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fromIso = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+
+async function load(iso) {
+    const token = ++loadToken;
+    current = { iso, songs: null, psalm: null, songsErr: null, psalmErr: null, songTab: 0, psalmTab: 0 };
+    lastData = current;
+    $('date').value = iso;
+    const d = fromIso(iso);
+    $('dayName').innerHTML = esc(d.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+    $('msLink').href = `https://musicamsacram.pl/propozycje-spiewow/dzien/${iso}`;
+    $('brLink').href = brDir(d) + 'index.php3';
+    const spin = txt => `<div class="state"><div class="spinner"></div>${txt}</div>`;
+    $('songs').innerHTML = spin('Pobieram propozycje z musicamsacram.pl…');
+    $('psalm').innerHTML = spin('Pobieram psalm z brewiarz.pl…');
+
+    const p1 = loadSongs(iso).then(r => { current.songs = r; }).catch(e => { current.songsErr = e; });
+    const p2 = loadPsalm(d).then(r => { current.psalm = r; }).catch(e => { current.psalmErr = e; });
+    p1.then(() => { if (token === loadToken) { syncPsalmToSongs(); renderAll(); } });
+    p2.then(() => { if (token === loadToken) { syncPsalmToSongs(); renderAll(); } });
+    await Promise.all([p1, p2]);
+}
+
+// Dobiera zakładkę psalmu najbardziej pasującą do wybranej zakładki pieśni (np. „Msza w nocy” ↔ „Pasterka”).
+const STOP = new Set(['msza','swieta','sw','powszedni','tygodnia','uroczystosc','swieto','wspomnienie','dowolne','obowiazkowe','dodatkowe','oraz','pana','panskiego','narodzenia']);
+const keyWords = s => new Set(norm(s).split(' ').filter(w => w.length > 3 && !STOP.has(w)).map(w => w.slice(0, 5)));
+function syncPsalmToSongs() {
+    const sv = current.songs?.variants?.[current.songTab];
+    const pv = current.psalm?.variants;
+    if (!sv || !pv || pv.length < 2) return;
+    const sw = keyWords(sv.title + ' ' + sv.label);
+    let best = -1, bestScore = 0;
+    pv.forEach((v, i) => {
+        const vw = keyWords(v.label);
+        const sc = [...vw].filter(w => sw.has(w)).length;
+        if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    if (best >= 0) current.psalmTab = best;
+}
+
+// ---------- RENDER ----------
+function renderAll() { renderSongs(); renderPsalm(); }
+
+function tabsHtml(list, active, kind) {
+    if (list.length < 2) return '';
+    return `<div class="tabs" role="tablist">${list.map((v, i) =>
+        `<button class="tab ${i === active ? 'active' : ''}" role="tab" aria-selected="${i === active}" data-kind="${kind}" data-i="${i}">${esc(v.label)}${v.sub ? `<small title="${esc(v.sub)}">${esc(v.sub)}</small>` : ''}</button>`).join('')}</div>`;
+}
+
+function errHtml(e, site) {
+    const msg = (e?.status === 403 && site.startsWith('musicam')) ? 'musicamsacram.pl udostępnia bez logowania tylko najbliższe dni (mniej więcej od przedwczoraj do tygodnia naprzód). Dla tej daty propozycje nie są dostępne.'
+        : e?.status === 404 ? `Brak danych na ten dzień w serwisie ${site}.` : `Nie udało się pobrać danych z ${site} (${esc(e?.message || e)}).`;
+    return `<div class="state err">${msg}<br><button class="btn small" style="margin-top:.7rem" onclick="document.getElementById('reloadBtn').click()">Spróbuj ponownie</button></div>`;
+}
+
+function renderSongs() {
+    const box = $('songs');
+    if (current.songsErr) { box.innerHTML = errHtml(current.songsErr, 'musicamsacram.pl'); return; }
+    if (!current.songs) return;
+    const vs = current.songs.variants;
+    if (!vs.length) { box.innerHTML = '<div class="state">Brak propozycji śpiewów na ten dzień.</div>'; return; }
+    const v = vs[current.songTab] || vs[0];
+    if (v.locked) {
+        box.innerHTML = tabsHtml(vs.map(x => ({ label: x.label, sub: x.title })), current.songTab, 'songs') +
+            `<p class="pane-title">${esc(v.title)}</p><div class="state">Ta zakładka w musicamsacram.pl wymaga zalogowania.</div>`;
+        return;
+    }
+    if (vs.length) {
+        const names = [...new Set(vs.map(x => x.title).filter(Boolean))];
+        $('dayName').innerHTML = esc(fromIso(current.iso).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) +
+            `<small>${esc(names.join(' · '))}</small>`;
+    }
+    box.innerHTML = tabsHtml(vs.map(x => ({ label: x.label, sub: x.title })), current.songTab, 'songs') +
+        (vs.length > 1 ? `<p class="pane-title">${esc(v.title)}</p>` : '') +
+        v.sections.map(sec => `
+            <div class="section">
+                <h3>${esc(sec.name)}</h3>
+                <table class="songs">
+                    <thead><tr><th>Tytuł</th><th>Nr w bazie</th>${sec.heads.map(h => `<th class="num hide-sm">${esc(h)}</th>`).join('')}</tr></thead>
+                    <tbody>${sec.rows.map(r => {
+                        const organ = /organow/i.test(sec.name);
+                        const found = organ ? null : findInDb(r.title, r.alt);
+                        return `<tr>
+                            <td class="song-title">${r.href ? `<a href="${esc(r.href)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}${r.alt ? `<span class="alt">${esc(r.alt)}</span>` : ''}</td>
+                            <td class="db">${organ ? '<span class="nonr">–</span>' : numbersHtml(found)}</td>
+                            ${r.cols.map(c => `<td class="num hide-sm">${esc(c)}</td>`).join('')}
+                        </tr>`; }).join('')}
+                    </tbody>
+                </table>
+            </div>`).join('') +
+        `<p class="legend">SL – Śpiewnik Liturgiczny (1998) · Siedl. – Śpiewnik ks. J. Siedleckiego (2015) · DN – Droga do Nieba (2006).
+         Kolor numeru: <span class="nr SCHOLA">S</span> schola, <span class="nr TRADYCYJNE">T</span> tradycyjne.</p>
+         <div class="tools"><button class="btn small" id="copySongs">⧉ Kopiuj listę</button><button class="btn small" onclick="window.print()">🖨 Drukuj</button></div>`;
+    $('copySongs').onclick = () => copySongs(v);
+}
+
+function copySongs(v) {
+    const txt = [`${v.title} (${fromIso(current.iso).toLocaleDateString('pl-PL')})`, ''].concat(
+        ...v.sections.map(s => [s.name.toUpperCase(), ...s.rows.map(r => /organow/i.test(s.name) ? `• ${r.title}` : `• ${r.title} – nr: ${numbersText(findInDb(r.title, r.alt))}`), ''])).join('\n');
+    navigator.clipboard.writeText(txt).then(() => toast('Skopiowano listę pieśni'), () => toast('Nie udało się skopiować'));
+}
+
+function versesHtml(lines, refrain) {
+    let out = '', started = false;
+    for (const raw of lines) {
+        const t = raw.trim();
+        if (!t) continue;
+        if (/^Refren:/i.test(t)) {
+            if (!started) { started = true; continue; }   // pierwszy refren pokazujemy w ramce powyżej
+            out += `<p class="rep"><span class="lbl">Refren:</span> ${esc(t.replace(/^Refren:\s*/i, ''))}</p>`;
+            continue;
+        }
+        if (/^Aklamacja:/i.test(t)) {
+            out += `<p class="rep"><span class="lbl">Aklamacja:</span> ${esc(t.replace(/^Aklamacja:\s*/i, ''))}</p>`;
+            continue;
+        }
+        started = true;
+        const m = t.match(/^(\d{1,3}[a-z]?)(?=[^\d\s.,:;)])(.*)$/);
+        const body = esc(m ? m[2] : t).replace(/\s*\*\s*$/, ' <span class="star">*</span>').replace(/\s*†\s*$/, ' <span class="star">†</span>');
+        out += m ? `<p><span class="vn">${esc(m[1])}</span>${body}</p>` : `<p class="ind">${body}</p>`;
+    }
+    return out;
+}
+
+function refrainBox(label, text) {
+    if (!text) return '';
+    const parts = text.split(/\s+albo:?\s+/i).map(s => s.trim()).filter(Boolean);
+    const db = parts.map(p => {
+        const f = findInDb(p);
+        return `${parts.length > 1 ? `<i>${esc(p)}</i>: ` : ''}${numbersHtml(f)}`;
+    }).join('<br>');
+    return `<div class="refrain"><span class="lbl">${label}:</span><span class="txt">${esc(text)}</span>
+        <div class="dbline">Nr w bazie: ${db}</div></div>`;
+}
+
+function renderPsalm() {
+    const box = $('psalm');
+    if (current.psalmErr) { box.innerHTML = errHtml(current.psalmErr, 'brewiarz.pl'); return; }
+    if (!current.psalm) return;
+    const vs = current.psalm.variants;
+    if (!vs.length) { box.innerHTML = '<div class="state">Nie znalazłem psalmu na ten dzień w brewiarz.pl (teksty mogą nie być jeszcze opublikowane).</div>'; return; }
+    const v = vs[current.psalmTab] || vs[0];
+    let html = tabsHtml(vs.map(x => ({ label: x.label || 'Czytania' })), current.psalmTab, 'psalm');
+    const psalms = v.blocks.filter(b => b.type === 'psalm');
+    v.blocks.forEach(b => {
+        if (b.type === 'psalm') {
+            const nr = psalms.length > 1 ? ` ${psalms.indexOf(b) + 1}` : '';
+            html += `<div class="block">
+                <div class="psalm-head"><h3>PSALM RESPONSORYJNY${nr}</h3><span class="sig">${esc(b.sig)}</span></div>
+                ${refrainBox('Refren', b.refrain)}
+                <div class="verses">${versesHtml(b.lines, b.refrain)}</div></div>`;
+        } else {
+            const first = b.lines.map(l => l.trim()).find(t => /^Aklamacja:/i.test(t));
+            const rest = (() => { let skipped = false; return b.lines.filter(l => { if (!skipped && /^Aklamacja:/i.test(l.trim())) { skipped = true; return false; } return true; }); })();
+            html += `<div class="block">
+                <div class="psalm-head"><h3>AKLAMACJA PRZED EWANGELIĄ</h3><span class="sig">${esc(b.sig)}</span></div>
+                ${first ? `<div class="refrain"><span class="lbl">Aklamacja:</span><span class="txt">${esc(first.replace(/^Aklamacja:\s*/i, ''))}</span></div>` : ''}
+                <div class="verses">${versesHtml(rest, '')}</div></div>`;
+        }
+    });
+    html += `<p class="legend">Tekst pochodzi z serwisu <a href="${esc(v.url)}" target="_blank" rel="noopener">brewiarz.pl</a> (pobrany na żywo, nie jest nigdzie zapisywany).</p>`;
+    box.innerHTML = html;
+}
+
+document.addEventListener('click', e => {
+    const t = e.target.closest('.tab[data-kind]');
+    if (!t) return;
+    const i = +t.dataset.i;
+    if (t.dataset.kind === 'songs') { current.songTab = i; syncPsalmToSongs(); renderAll(); }
+    else { current.psalmTab = i; renderPsalm(); }
+});
+
+// ---------- NAWIGACJA DAT ----------
+const shift = n => { const d = fromIso($('date').value || toIso(new Date())); d.setDate(d.getDate() + n); load(toIso(d)); };
+$('prevDay').onclick = () => shift(-1);
+$('nextDay').onclick = () => shift(1);
+$('todayBtn').onclick = () => load(toIso(new Date()));
+$('sundayBtn').onclick = () => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7)); load(toIso(d)); };
+$('reloadBtn').onclick = () => load($('date').value || toIso(new Date()));
+$('date').onchange = e => e.target.value && load(e.target.value);
+
+// ---------- LOGOWANIE ----------
+let started = false;
+onAuthStateChanged(auth, user => {
+    const ok = !!user && user.uid === DANIEL_UID;
+    $('app').hidden = !ok;
+    $('loginCard').hidden = ok;
+    $('loginForm').hidden = !!user;
+    $('loginInfo').innerHTML = user && !ok
+        ? `Zalogowano jako ${esc(user.email)} – ta strona jest dostępna tylko dla Daniela Dziudy. <button class="btn small" id="logout2">Wyloguj</button>`
+        : 'Strona dostępna tylko dla administratora.';
+    if ($('logout2')) $('logout2').onclick = () => signOut(auth);
+    if (ok) {
+        $('who').textContent = `Zalogowano: ${user.email} `;
+        if (!started) { started = true; const q = new URLSearchParams(location.search).get('d'); load(q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : toIso(new Date())); }
+    } else {
+        started = false;
+        $('songs').innerHTML = ''; $('psalm').innerHTML = '';
+    }
+});
+$('loginBtn').onclick = async () => {
+    try { await signInWithEmailAndPassword(auth, $('email').value, $('password').value); }
+    catch (e) { toast('Błąd logowania: ' + e.message); }
+};
+$('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+$('logoutBtn').onclick = () => signOut(auth);
+</script>
+</body>
+</html>
