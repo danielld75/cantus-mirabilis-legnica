@@ -505,7 +505,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
             keys.forEach(k => { paths[`${EV_PATH}/${k}`] = all[k]; paths[k] = null; });
             await update(ref(db), paths);
             alert(`Przeniesiono ${keys.length} dni kalendarza do nowego miejsca w bazie. Teraz możesz wkleić nowe reguły bezpieczeństwa.`);
-        } catch (e) { /* nowe reguły: korzenia nie da się już czytać – migracja niepotrzebna */ }
+        } catch (e) { alert('Nie udało się przenieść dni kalendarza: ' + (e.message || e)); }
     }
 
     const isAdminUser = u => !!u && (ADMIN_UID.startsWith('WKLEJ') || u.uid === ADMIN_UID);
