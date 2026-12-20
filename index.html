@@ -357,7 +357,7 @@
     <div class="wa-in">
         <div class="wa-main">
             <h3>Powiadom chór na WhatsAppie</h3>
-            <p class="wa-hint">Wiadomość informuje ogólnie, gdzie są zmiany, i daje link. Poniżej lista zmian tylko dla Ciebie. Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
+            <p class="wa-hint">Poniżej zebrane zmiany (możesz usunąć zbędne ×). Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
             <ul id="waList"></ul>
             <textarea id="waText" aria-label="Treść wiadomości"></textarea>
             <div class="wa-row">
@@ -388,21 +388,17 @@
     const save = q => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch {} };
     const LINKS = { kal: SITE + 'index.html', rep: SITE + 'repertuar.html' };
 
-    // Ogólna wiadomość: czy zmieniło się coś w kalendarzu, w repertuarze, czy w obu (bez szczegółów)
+    // Wiadomość: daty i rodzaj wydarzeń z kalendarza, nazwy repertuarów i utworów – bez szczegółów
     function compose(q) {
-        const kal = q.some(x => x.sec === 'kal'), rep = q.some(x => x.sec === 'rep');
-        if (!kal && !rep) return '';
-        const hi = '🎵 *Cześć, Cantusy!* 👋';
-        const bye = 'Do zobaczenia na próbie / koncercie! 🎶';
-        if (kal && rep) return [hi, '',
-            'Mamy nowości i w *kalendarzu* 📅, i w *repertuarze* 🎼 – zajrzyjcie, żeby być na bieżąco z terminami i tym, co śpiewamy:', '',
-            `📅 Kalendarz: ${LINKS.kal}`, `🎼 Repertuar: ${LINKS.rep}`, '', bye].join('\n');
-        if (kal) return [hi, '',
-            'W naszym *kalendarzu* pojawiły się zmiany 📅 Sprawdźcie terminy prób i występów, żeby nic Was nie zaskoczyło:', '',
-            `👉 ${LINKS.kal}`, '', bye].join('\n');
-        return [hi, '',
-            'W *repertuarze* pojawiły się zmiany 🎼 Zerknijcie, co śpiewamy, i przejrzyjcie nuty przed próbą / koncertem:', '',
-            `👉 ${LINKS.rep}`, '', bye].join('\n');
+        const kal = q.filter(x => x.sec === 'kal').sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
+        const rep = q.filter(x => x.sec === 'rep');
+        if (!kal.length && !rep.length) return '';
+        const uniq = arr => [...new Set(arr.map(x => '• ' + x.text))];
+        const out = ['🎵 *Cześć, Cantusy!* 👋', ''];
+        if (kal.length) out.push('📅 *Zmiany w kalendarzu:*', ...uniq(kal), `Kalendarz: ${LINKS.kal}`, `Terminarz: ${SITE}terminarz.html`, '');
+        if (rep.length) out.push('🎼 *Zmiany w repertuarze:*', ...uniq(rep), `Repertuar: ${LINKS.rep}`, '');
+        out.push('Do zobaczenia na próbie / koncercie! 🎶');
+        return out.join('\n');
     }
     function render() {
         const q = load();
@@ -421,10 +417,12 @@
     function refreshText() { if (!edited) $('waText').value = compose(load()); }
 
     // sec: 'kal' | 'rep'; key – ta sama zmiana zapisana ponownie zastępuje poprzedni wpis
-    window.waNotify = (sec, text, key) => {
+    // opts.sort – kolejność (data); opts.keepNew – tekst, który zostaje, jeśli wcześniejszy wpis z tym kluczem był „nowy”
+    window.waNotify = (sec, text, key, opts = {}) => {
         const q = load();
         const i = key ? q.findIndex(x => x.key === key) : -1;
-        const item = { sec, text, key: key || null, ts: Date.now() };
+        if (i >= 0 && q[i].isNew && opts.keepNew) text = opts.keepNew;
+        const item = { sec, text, key: key || null, ts: Date.now(), sort: opts.sort ?? '', isNew: (i >= 0 && q[i].isNew) || !!opts.isNew };
         if (i >= 0) q[i] = item; else if (!q.some(x => x.text === text)) q.push(item);
         save(q); edited = false; render();
     };
@@ -682,15 +680,14 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     const WA_DAYS = ['nd', 'pn', 'wt', 'śr', 'czw', 'pt', 'sob'];
     const waDay = key => { const [y, m, d] = key.split('-').map(Number); return `${WA_DAYS[new Date(y, m - 1, d).getDay()]} ${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')}`; };
     const todayKey = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
-    const waEv = (key, ev) => `${waDay(key)}, ${ev.time || ''} – ${ev.title || TYPES[ev.type]?.label || 'Wydarzenie'}${ev.place ? ` (${ev.place})` : ''}`.replace(/,  –/, ' –');
-    const waRep = ev => {
-        const lines = String(ev?.repertoire || '').split('\n').map(l => l.trim()).filter(Boolean);
-        if (!lines.length) return '';
-        const t = lines.join(', ');
-        return `\n   Repertuar: ${t.length > 220 ? t.slice(0, 217) + '…' : t}`;
+    const waType = ev => {
+        const t = ev.type || 'proba';   // stała próba nie ma zapisanego typu
+        if (t === 'inne' || !TYPES[t]) return ev.title || 'wydarzenie';
+        const l = TYPES[t].label;
+        return l.charAt(0).toLowerCase() + l.slice(1);
     };
-    // zmiany w przeszłości nie trafiają do powiadomień
-    const waAdd = (key, text) => { if (key >= todayKey() && window.waNotify) window.waNotify('kal', text); };
+    const waEv = (key, ev, note = '') => `${waDay(key)} – ${waType(ev)}${note ? ` (${note})` : ''}`;
+    const waAdd = (key, text) => { if (key >= todayKey() && window.waNotify) window.waNotify('kal', text, null, { sort: key }); };
 
     const skipPath = key => `kalendarzUstawienia/pominieteProby/${key}`;
 
@@ -938,15 +935,8 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
 
         saveToDB(extra).then(ok => {
             if (!ok) return;
-            if (!oldEv) return waAdd(date, `➕ ${waEv(date, newEv)}${waRep(newEv)}`);
-            const before = waEv(oldCtx.date, oldEv), after = waEv(date, newEv);
-            if (before === after) {
-                if ((oldEv.repertoire || '') !== (newEv.repertoire || '') || oldEv.type !== newEv.type)
-                    waAdd(date, `✏️ Zmiana: ${after}${waRep(newEv)}`);
-            } else {
-                waAdd(date > oldCtx.date ? date : oldCtx.date,
-                    `✏️ Zmiana: ${after}\n   (było: ${before})${(oldEv.repertoire || '') !== (newEv.repertoire || '') ? waRep(newEv) : ''}`);
-            }
+            waAdd(date, waEv(date, newEv));
+            if (oldEv && oldCtx.date !== date) waAdd(oldCtx.date, waEv(oldCtx.date, oldEv, `przeniesione na ${waDay(date)}`));
         });
         document.getElementById('addEventForm').reset();
         setFormDefaults();
@@ -973,19 +963,19 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     window.deleteEvent = (key, idx) => {
         if (idx === -1) {
             if (confirm("Usunąć stałą próbę z tego dnia?")) saveToDB({ [skipPath(key)]: true })
-                .then(ok => ok && waAdd(key, `❌ Odwołana: ${waEv(key, DEFAULT_REHEARSAL)}`));
+                .then(ok => ok && waAdd(key, waEv(key, DEFAULT_REHEARSAL, 'odwołana')));
             return;
         }
         if (confirm("Usunąć trwale z serwera?")) {
             const gone = { ...events[key][idx] };
             events[key].splice(idx, 1);
             if (events[key].length === 0) delete events[key];
-            saveToDB().then(ok => ok && waAdd(key, `❌ Odwołane: ${waEv(key, gone)}`));
+            saveToDB().then(ok => ok && waAdd(key, waEv(key, gone, 'odwołane')));
         }
     };
 
     window.restoreDefault = (key) => saveToDB({ [skipPath(key)]: null })
-        .then(ok => ok && waAdd(key, `✅ Przywrócona: ${waEv(key, DEFAULT_REHEARSAL)}`));
+        .then(ok => ok && waAdd(key, waEv(key, DEFAULT_REHEARSAL)));
 
     // --- START ---
     const observer = new IntersectionObserver(entries => {
