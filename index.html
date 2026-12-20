@@ -325,7 +325,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getDatabase, ref, update, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+import { getDatabase, ref, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -341,7 +341,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
 
     // UID admina (ten sam co w rozliczenialpgk.html). Dopóki stoi tu "WKLEJ...",
     // każdy zalogowany jest traktowany jak admin – wklej swój UID, żeby to zamknąć.
-    const ADMIN_UID = 'WKLEJ_UID_DANIELA';
+    const ADMIN_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
@@ -482,23 +482,38 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     // --- FIREBASE ---
     const isDateKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
 
-    onValue(rootRef, (snapshot) => {
+    // Dane kalendarza: kalendarz/wydarzenia/{RRRR-MM-DD} (wcześniej daty leżały w korzeniu bazy)
+    const EV_PATH = 'kalendarz/wydarzenia';
+    const refreshViews = () => { renderCalendar(); if (selectedKey) showEvents(selectedKey, false); };
+    onValue(ref(db, EV_PATH), (snapshot) => {
         const all = snapshot.val() || {};
         events = {};
         Object.keys(all).filter(isDateKey).forEach(k => events[k] = all[k]);
         serverDateKeys = Object.keys(events);
-        skipped = all.kalendarzUstawienia?.pominieteProby || {};
-        repData = all.repertuar || {};
-        renderRepPicker();
-        renderCalendar();
-        if (selectedKey) showEvents(selectedKey, false);
+        refreshViews();
     });
+    onValue(ref(db, 'kalendarzUstawienia/pominieteProby'), snap => { skipped = snap.val() || {}; refreshViews(); });
+    onValue(ref(db, 'repertuar'), snap => { repData = snap.val() || {}; renderRepPicker(); });
+
+    // Jednorazowe przeniesienie dat z korzenia bazy do kalendarz/wydarzenia (działa, dopóki stare reguły pozwalają czytać korzeń)
+    async function migrateRootDates() {
+        try {
+            const all = (await get(ref(db, '/'))).val() || {};
+            const keys = Object.keys(all).filter(isDateKey);
+            if (!keys.length) return;
+            const paths = {};
+            keys.forEach(k => { paths[`${EV_PATH}/${k}`] = all[k]; paths[k] = null; });
+            await update(ref(db), paths);
+            alert(`Przeniesiono ${keys.length} dni kalendarza do nowego miejsca w bazie. Teraz możesz wkleić nowe reguły bezpieczeństwa.`);
+        } catch (e) { /* nowe reguły: korzenia nie da się już czytać – migracja niepotrzebna */ }
+    }
 
     const isAdminUser = u => !!u && (ADMIN_UID.startsWith('WKLEJ') || u.uid === ADMIN_UID);
     const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';   // Organista Helpdesk – tylko Daniel Dziuda
 
     onAuthStateChanged(auth, (user) => {
         isLogged = isAdminUser(user);
+        if (isLogged) migrateRootDates();
         document.getElementById('loginArea').hidden = !!user;
         document.getElementById('adminFormArea').hidden = !isLogged;
         document.getElementById('noAccessArea').hidden = !user || isLogged;
@@ -526,7 +541,9 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
         try {
             const payload = { ...events, ...extraPaths };
             serverDateKeys.forEach(k => { if (!(k in events)) payload[k] = null; });
-            await update(rootRef, payload);
+            const paths = {};
+            Object.entries(payload).forEach(([k, v]) => paths[isDateKey(k) ? `${EV_PATH}/${k}` : k] = v);
+            await update(rootRef, paths);
             alert("Zaktualizowano dane na serwerze!");
         } catch (e) {
             alert("Brak uprawnień do zapisu!");
