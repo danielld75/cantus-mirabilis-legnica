@@ -390,7 +390,7 @@
     <div class="wa-in">
         <div class="wa-main">
             <h3>Powiadom chór na WhatsAppie</h3>
-            <p class="wa-hint">Wiadomość informuje ogólnie, gdzie są zmiany, i daje link. Poniżej lista zmian tylko dla Ciebie. Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
+            <p class="wa-hint">Poniżej zebrane zmiany (możesz usunąć zbędne ×). Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
             <ul id="waList"></ul>
             <textarea id="waText" aria-label="Treść wiadomości"></textarea>
             <div class="wa-row">
@@ -421,21 +421,17 @@
     const save = q => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch {} };
     const LINKS = { kal: SITE + 'index.html', rep: SITE + 'repertuar.html' };
 
-    // Ogólna wiadomość: czy zmieniło się coś w kalendarzu, w repertuarze, czy w obu (bez szczegółów)
+    // Wiadomość: daty i rodzaj wydarzeń z kalendarza, nazwy repertuarów i utworów – bez szczegółów
     function compose(q) {
-        const kal = q.some(x => x.sec === 'kal'), rep = q.some(x => x.sec === 'rep');
-        if (!kal && !rep) return '';
-        const hi = '🎵 *Cześć, Cantusy!* 👋';
-        const bye = 'Do zobaczenia na próbie / koncercie! 🎶';
-        if (kal && rep) return [hi, '',
-            'Mamy nowości i w *kalendarzu* 📅, i w *repertuarze* 🎼 – zajrzyjcie, żeby być na bieżąco z terminami i tym, co śpiewamy:', '',
-            `📅 Kalendarz: ${LINKS.kal}`, `🎼 Repertuar: ${LINKS.rep}`, '', bye].join('\n');
-        if (kal) return [hi, '',
-            'W naszym *kalendarzu* pojawiły się zmiany 📅 Sprawdźcie terminy prób i występów, żeby nic Was nie zaskoczyło:', '',
-            `👉 ${LINKS.kal}`, '', bye].join('\n');
-        return [hi, '',
-            'W *repertuarze* pojawiły się zmiany 🎼 Zerknijcie, co śpiewamy, i przejrzyjcie nuty przed próbą / koncertem:', '',
-            `👉 ${LINKS.rep}`, '', bye].join('\n');
+        const kal = q.filter(x => x.sec === 'kal').sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
+        const rep = q.filter(x => x.sec === 'rep');
+        if (!kal.length && !rep.length) return '';
+        const uniq = arr => [...new Set(arr.map(x => '• ' + x.text))];
+        const out = ['🎵 *Cześć, Cantusy!* 👋', ''];
+        if (kal.length) out.push('📅 *Zmiany w kalendarzu:*', ...uniq(kal), `Kalendarz: ${LINKS.kal}`, `Terminarz: ${SITE}terminarz.html`, '');
+        if (rep.length) out.push('🎼 *Zmiany w repertuarze:*', ...uniq(rep), `Repertuar: ${LINKS.rep}`, '');
+        out.push('Do zobaczenia na próbie / koncercie! 🎶');
+        return out.join('\n');
     }
     function render() {
         const q = load();
@@ -454,10 +450,12 @@
     function refreshText() { if (!edited) $('waText').value = compose(load()); }
 
     // sec: 'kal' | 'rep'; key – ta sama zmiana zapisana ponownie zastępuje poprzedni wpis
-    window.waNotify = (sec, text, key) => {
+    // opts.sort – kolejność (data); opts.keepNew – tekst, który zostaje, jeśli wcześniejszy wpis z tym kluczem był „nowy”
+    window.waNotify = (sec, text, key, opts = {}) => {
         const q = load();
         const i = key ? q.findIndex(x => x.key === key) : -1;
-        const item = { sec, text, key: key || null, ts: Date.now() };
+        if (i >= 0 && q[i].isNew && opts.keepNew) text = opts.keepNew;
+        const item = { sec, text, key: key || null, ts: Date.now(), sort: opts.sort ?? '', isNew: (i >= 0 && q[i].isNew) || !!opts.isNew };
         if (i >= 0) q[i] = item; else if (!q.some(x => x.text === text)) q.push(item);
         save(q); edited = false; render();
     };
@@ -846,19 +844,19 @@ function setActive(i, scroll = true) {
 }
 
 // --- POWIADOMIENIA WHATSAPP ---
-const waNewIds = new Set();   // utwory dodane w tej sesji – przy poprawce nadal „Nowy utwór”
-const waWork = w => `${w.title}${w.author ? ' – ' + w.author : ''}${w.voicing ? ` (${w.voicing})` : ''}`;
-// setlista: zawsze aktualny stan (kolejna zmiana tej samej setlisty zastępuje wpis)
-function waSlot(i, title, items) {
+const waNewIds = new Set();   // utwory dodane w tej sesji – przy dodaniu materiałów nadal „Nowy utwór”
+// repertuar (setlista): „Nowy repertuar”, jeśli slot był pusty; potem już tylko „Zmiana w repertuarze”
+function waSlot(i, title, wasEmpty) {
     title = (title || '').trim();
     if (!title || !window.waNotify) return;
-    const list = items.map(live).map((it, k) => `   ${k + 1}. ${it.title}`).join('\n');
-    window.waNotify('rep', `📋 Setlista „${title}”:${list ? '\n' + list : ' (pusta)'}`, 'slot-' + i);
+    const nw = `Nowy repertuar: „${title}”`;
+    window.waNotify('rep', wasEmpty ? nw : `Zmiana w repertuarze: „${title}”`, 'slot-' + i, { isNew: wasEmpty, keepNew: nw });
 }
+const slotEmpty = s => !s || (!(s.title || '').trim() && !itemsOf(s).length);
 
 const saveSlotItems = async (i, items) => {
     const ok = await write(set(ref(db, `${BASE}/setlisty/slots/${i}/items`), items));
-    if (ok) waSlot(i, slots[i]?.title, items);
+    if (ok) waSlot(i, slots[i]?.title, false);
     return ok;
 };
 
@@ -916,7 +914,7 @@ async function openArchive(id) {
         if (!confirm(msg)) return;
     }
     if (await write(set(ref(db, `${BASE}/setlisty/slots/${activeSlot}`), { title: a.title, items: itemsOf(a), archiveId: id }),
-        `✔ Otwarto jako setlistę ${L(activeSlot)}`)) waSlot(activeSlot, a.title, itemsOf(a));
+        `✔ Otwarto jako setlistę ${L(activeSlot)}`)) { /* otwarcie z archiwum – bez powiadomienia */ }
 }
 
 // --- KLIKNIĘCIA ---
@@ -945,9 +943,7 @@ document.addEventListener('click', async e => {
         case 'delete-work':
             if (confirm(`Usunąć utwór „${works[id]?.title}” z bazy? Setlisty, w których jest, zachowają jego kopię.`)) {
                 if (editingWorkId === id) resetForm();
-                const gone = works[id];
-                write(set(ref(db, `${BASE}/utwory/${id}`), null), '✔ Usunięto utwór')
-                    .then(ok => ok && gone && window.waNotify?.('rep', `❌ Usunięty z repertuaru: ${waWork(gone)}`, 'work-' + id));
+                write(set(ref(db, `${BASE}/utwory/${id}`), null), '✔ Usunięto utwór');
             }
             return;
         case 'up': case 'down': {
@@ -987,7 +983,8 @@ document.addEventListener('change', e => {
     const i = e.target.dataset?.slotTitle;
     if (i === undefined || !isAdmin) return;
     const title = e.target.value.trim();
-    write(set(ref(db, `${BASE}/setlisty/slots/${i}/title`), title)).then(ok => ok && waSlot(i, title, itemsOf(slots[i])));
+    const wasEmpty = slotEmpty(slots[i]);
+    write(set(ref(db, `${BASE}/setlisty/slots/${i}/title`), title)).then(ok => ok && waSlot(i, title, wasEmpty));
 });
 document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.dataset?.slotTitle !== undefined) e.target.blur();
@@ -1071,9 +1068,11 @@ $('saveWorkBtn').addEventListener('click', async () => {
     const data = { title, author, difficulty, voicing, driveUrl, authorBirth, authorDeath, duration, note };
     const id = editingWorkId || push(ref(db, `${BASE}/utwory`)).key;
     const wasEditing = !!editingWorkId;
+    const prevWork = wasEditing ? { ...(works[id] || {}) } : null;
     if (await write(set(ref(db, `${BASE}/utwory/${id}`), data), wasEditing ? '✔ Zapisano zmiany' : `✔ Dodano: ${title}`)) {
         if (!wasEditing) waNewIds.add(id);
-        window.waNotify?.('rep', `${waNewIds.has(id) ? '➕ Nowy utwór' : '✏️ Zaktualizowany'}: ${waWork(data)}${driveUrl ? ' – nuty na Dysku' : ''}`, 'work-' + id);
+        if (waNewIds.has(id)) window.waNotify?.('rep', `Nowy utwór: „${title}”`, 'work-' + id);
+        else if (driveUrl && driveUrl !== (prevWork?.driveUrl || '')) window.waNotify?.('rep', `Dodano materiały do utworu: „${title}”`, 'work-' + id);
         // inne utwory tego samego autora z innymi/brakującymi datami – proponujemy ujednolicenie
         if (author && (authorBirth || authorDeath)) {
             const others = Object.entries(works).filter(([wid, w]) => wid !== id && norm(w.author) === norm(author)
