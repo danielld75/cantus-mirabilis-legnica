@@ -399,14 +399,19 @@ $('printBtn').addEventListener('click', () => {
 // --- DANE Z KALENDARZA ---
 const isDateKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
 setRange('3m');
-onValue(ref(db, '/'), snap => {
+const refresh = () => { if (evLoaded && skipLoaded) { loaded = true; render(); } };
+let evLoaded = false, skipLoaded = false;
+const failMsg = () => { $('rows').innerHTML = `<tr><td colspan="4" class="empty">Nie udało się wczytać kalendarza.</td></tr>`; };
+onValue(ref(db, 'kalendarz/wydarzenia'), snap => {
     const all = snap.val() || {};
     events = {};
     Object.keys(all).filter(isDateKey).forEach(k => events[k] = all[k]);
-    skipped = all.kalendarzUstawienia?.pominieteProby || {};
-    loaded = true;
-    render();
-}, () => { $('rows').innerHTML = `<tr><td colspan="4" class="empty">Nie udało się wczytać kalendarza.</td></tr>`; });
+    evLoaded = true; refresh();
+}, failMsg);
+onValue(ref(db, 'kalendarzUstawienia/pominieteProby'), snap => {
+    skipped = snap.val() || {};
+    skipLoaded = true; refresh();
+}, failMsg);
 </script>
 </body>
 </html>
