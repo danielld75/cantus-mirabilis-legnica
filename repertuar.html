@@ -390,7 +390,7 @@
     <div class="wa-in">
         <div class="wa-main">
             <h3>Powiadom chór na WhatsAppie</h3>
-            <p class="wa-hint">Zebrane zmiany z kalendarza i repertuaru. Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
+            <p class="wa-hint">Wiadomość informuje ogólnie, gdzie są zmiany, i daje link. Poniżej lista zmian tylko dla Ciebie. Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
             <ul id="waList"></ul>
             <textarea id="waText" aria-label="Treść wiadomości"></textarea>
             <div class="wa-row">
@@ -415,24 +415,27 @@
     // Lista zmian trzymana w tej przeglądarce (wspólna dla index.html i repertuar.html), nic nie idzie do bazy.
     const KEY = 'cmWhatsAppQueue';
     const SITE = 'https://danielld75.github.io/cantus-mirabilis-legnica/';
-    const SECTIONS = {
-        kal: { head: '📅 *Kalendarz*', link: SITE + 'terminarz.html' },
-        rep: { head: '🎼 *Repertuar*', link: SITE + 'repertuar.html' }
-    };
     let admin = false, edited = false;
     const $ = id => document.getElementById(id);
     const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
     const save = q => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch {} };
+    const LINKS = { kal: SITE + 'index.html', rep: SITE + 'repertuar.html' };
 
+    // Ogólna wiadomość: czy zmieniło się coś w kalendarzu, w repertuarze, czy w obu (bez szczegółów)
     function compose(q) {
-        if (!q.length) return '';
-        const out = ['🎵 *Cantus Mirabilis – zmiany*', ''];
-        for (const [sec, s] of Object.entries(SECTIONS)) {
-            const items = q.filter(x => x.sec === sec);
-            if (!items.length) continue;
-            out.push(s.head, ...items.map(x => x.text), `Szczegóły: ${s.link}`, '');
-        }
-        return out.join('\n').trim();
+        const kal = q.some(x => x.sec === 'kal'), rep = q.some(x => x.sec === 'rep');
+        if (!kal && !rep) return '';
+        const hi = '🎵 *Cześć, Cantusy!* 👋';
+        const bye = 'Do zobaczenia na próbie / koncercie! 🎶';
+        if (kal && rep) return [hi, '',
+            'Mamy nowości i w *kalendarzu* 📅, i w *repertuarze* 🎼 – zajrzyjcie, żeby być na bieżąco z terminami i tym, co śpiewamy:', '',
+            `📅 Kalendarz: ${LINKS.kal}`, `🎼 Repertuar: ${LINKS.rep}`, '', bye].join('\n');
+        if (kal) return [hi, '',
+            'W naszym *kalendarzu* pojawiły się zmiany 📅 Sprawdźcie terminy prób i występów, żeby nic Was nie zaskoczyło:', '',
+            `👉 ${LINKS.kal}`, '', bye].join('\n');
+        return [hi, '',
+            'W *repertuarze* pojawiły się zmiany 🎼 Zerknijcie, co śpiewamy, i przejrzyjcie nuty przed próbą / koncertem:', '',
+            `👉 ${LINKS.rep}`, '', bye].join('\n');
     }
     function render() {
         const q = load();
