@@ -356,6 +356,128 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+
+<!-- ===== POWIADOMIENIA WHATSAPP (półautomat) – wspólne dla kalendarza i repertuaru ===== -->
+<style>
+    #waFab { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 900; background: #25d366; color: #0b2e17; border: none; border-radius: 999px; padding: .8rem 1.15rem; font: 600 .95rem 'Inter', sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,.45); cursor: pointer; display: flex; align-items: center; gap: .5rem; }
+    #waFab:hover { filter: brightness(1.08); }
+    #waFab .cnt { background: #0b2e17; color: #25d366; border-radius: 999px; min-width: 1.5rem; height: 1.5rem; display: inline-grid; place-items: center; font-size: .8rem; padding: 0 .35rem; }
+    #waDlg { border: 1px solid rgba(37,211,102,.45); border-radius: 18px; background: #171717; color: #eaeaea; padding: 0; width: min(560px, calc(100vw - 2rem)); font-family: 'Inter', sans-serif; }
+    #waDlg::backdrop { background: rgba(0,0,0,.65); }
+    #waDlg .wa-in { padding: 1.3rem 1.3rem 1.1rem; }
+    #waDlg h3 { margin: 0 0 .3rem; font-family: 'Playfair Display', serif; font-weight: 500; color: #25d366; font-size: 1.35rem; }
+    #waDlg .wa-hint { margin: 0 0 .9rem; color: #9a9a9a; font-size: .85rem; line-height: 1.45; }
+    #waDlg .wa-hint b { color: #eaeaea; }
+    #waDlg ul { list-style: none; margin: 0 0 .8rem; padding: 0; max-height: 30vh; overflow: auto; display: grid; gap: .35rem; }
+    #waDlg li { display: flex; gap: .5rem; align-items: flex-start; background: #1f1f1f; border-radius: 10px; padding: .45rem .55rem; font-size: .88rem; }
+    #waDlg li span { flex: 1; white-space: pre-wrap; }
+    #waDlg li button { background: none; border: none; color: #e06666; cursor: pointer; font-size: 1rem; line-height: 1; padding: .1rem .3rem; }
+    #waDlg textarea { width: 100%; box-sizing: border-box; min-height: 180px; background: #111; color: #eaeaea; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: .7rem; font: .9rem/1.45 'Inter', sans-serif; resize: vertical; }
+    #waDlg .wa-row { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: .9rem; }
+    #waDlg .wa-row button { border-radius: 10px; padding: .6rem 1rem; font: 500 .92rem 'Inter', sans-serif; cursor: pointer; border: 1px solid rgba(255,255,255,.18); background: transparent; color: #eaeaea; }
+    #waDlg .wa-row .wa-go { background: #25d366; border-color: #25d366; color: #0b2e17; font-weight: 600; }
+    #waDlg .wa-row .wa-danger { color: #e06666; border-color: rgba(224,102,102,.45); margin-right: auto; }
+    #waDlg .wa-sent { display: none; }
+    #waDlg.asking .wa-main { display: none; }
+    #waDlg.asking .wa-sent { display: block; }
+    @media print { #waFab { display: none !important; } }
+</style>
+<button id="waFab" type="button" hidden title="Wyślij zebrane zmiany na grupę WhatsApp">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.5-.2Z"/></svg>
+    Powiadom chór <span class="cnt" id="waCnt">0</span>
+</button>
+<dialog id="waDlg">
+    <div class="wa-in">
+        <div class="wa-main">
+            <h3>Powiadom chór na WhatsAppie</h3>
+            <p class="wa-hint">Zebrane zmiany z kalendarza i repertuaru. Po kliknięciu „Otwórz WhatsApp” wybierz grupę <b>Informacje chóru CM</b> i wyślij. Tekst możesz jeszcze poprawić poniżej.</p>
+            <ul id="waList"></ul>
+            <textarea id="waText" aria-label="Treść wiadomości"></textarea>
+            <div class="wa-row">
+                <button type="button" class="wa-danger" id="waClear">Wyczyść listę</button>
+                <button type="button" id="waCopy">Kopiuj</button>
+                <button type="button" id="waClose">Zamknij</button>
+                <button type="button" class="wa-go" id="waGo">Otwórz WhatsApp</button>
+            </div>
+        </div>
+        <div class="wa-sent">
+            <h3>Wysłane?</h3>
+            <p class="wa-hint">Jeśli wiadomość poszła na grupę <b>Informacje chóru CM</b>, wyczyszczę listę zmian.</p>
+            <div class="wa-row">
+                <button type="button" id="waNotSent">Nie, zostaw</button>
+                <button type="button" class="wa-go" id="waSentOk">Tak, wyczyść</button>
+            </div>
+        </div>
+    </div>
+</dialog>
+<script>
+(() => {
+    // Lista zmian trzymana w tej przeglądarce (wspólna dla index.html i repertuar.html), nic nie idzie do bazy.
+    const KEY = 'cmWhatsAppQueue';
+    const SITE = 'https://danielld75.github.io/cantus-mirabilis-legnica/';
+    const SECTIONS = {
+        kal: { head: '📅 *Kalendarz*', link: SITE + 'terminarz.html' },
+        rep: { head: '🎼 *Repertuar*', link: SITE + 'repertuar.html' }
+    };
+    let admin = false, edited = false;
+    const $ = id => document.getElementById(id);
+    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+    const save = q => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch {} };
+
+    function compose(q) {
+        if (!q.length) return '';
+        const out = ['🎵 *Cantus Mirabilis – zmiany*', ''];
+        for (const [sec, s] of Object.entries(SECTIONS)) {
+            const items = q.filter(x => x.sec === sec);
+            if (!items.length) continue;
+            out.push(s.head, ...items.map(x => x.text), `Szczegóły: ${s.link}`, '');
+        }
+        return out.join('\n').trim();
+    }
+    function render() {
+        const q = load();
+        $('waFab').hidden = !admin || !q.length;
+        $('waCnt').textContent = q.length;
+        $('waList').innerHTML = '';
+        q.forEach((x, i) => {
+            const li = document.createElement('li');
+            const sp = document.createElement('span'); sp.textContent = x.text;
+            const b = document.createElement('button'); b.type = 'button'; b.title = 'Usuń z wiadomości'; b.textContent = '×';
+            b.onclick = () => { const q2 = load(); q2.splice(i, 1); save(q2); edited = false; refreshText(); render(); };
+            li.append(sp, b); $('waList').append(li);
+        });
+        if (!q.length && $('waDlg').open && !$('waDlg').classList.contains('asking')) $('waDlg').close();
+    }
+    function refreshText() { if (!edited) $('waText').value = compose(load()); }
+
+    // sec: 'kal' | 'rep'; key – ta sama zmiana zapisana ponownie zastępuje poprzedni wpis
+    window.waNotify = (sec, text, key) => {
+        const q = load();
+        const i = key ? q.findIndex(x => x.key === key) : -1;
+        const item = { sec, text, key: key || null, ts: Date.now() };
+        if (i >= 0) q[i] = item; else if (!q.some(x => x.text === text)) q.push(item);
+        save(q); edited = false; render();
+    };
+    window.waSetAdmin = v => { admin = !!v; render(); };
+    window.addEventListener('storage', e => { if (e.key === KEY) { edited = false; refreshText(); render(); } });
+
+    $('waFab').onclick = () => { edited = false; refreshText(); $('waDlg').classList.remove('asking'); $('waDlg').showModal(); };
+    $('waText').oninput = () => { edited = true; };
+    $('waClose').onclick = () => $('waDlg').close();
+    $('waClear').onclick = () => { if (confirm('Wyczyścić listę zmian bez wysyłania?')) { save([]); render(); $('waDlg').close(); } };
+    $('waCopy').onclick = () => navigator.clipboard.writeText($('waText').value).then(() => { $('waCopy').textContent = 'Skopiowano ✓'; setTimeout(() => $('waCopy').textContent = 'Kopiuj', 1500); });
+    $('waGo').onclick = () => {
+        const text = $('waText').value.trim();
+        if (!text) return;
+        window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        $('waDlg').classList.add('asking');
+    };
+    $('waNotSent').onclick = () => $('waDlg').classList.remove('asking');
+    $('waSentOk').onclick = () => { save([]); edited = false; $('waDlg').classList.remove('asking'); $('waDlg').close(); render(); };
+    render();
+})();
+</script>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getDatabase, ref, set, update, push, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
@@ -483,6 +605,7 @@ const isAdminUser = u => !!u && (ADMIN_UID.startsWith('WKLEJ') || u.uid === ADMI
 
 onAuthStateChanged(auth, user => {
     isAdmin = isAdminUser(user);
+    window.waSetAdmin?.(isAdmin);
     $('loginArea').hidden = !!user;
     $('adminArea').hidden = !isAdmin;
     $('noAccessArea').hidden = !user || isAdmin;
@@ -719,7 +842,22 @@ function setActive(i, scroll = true) {
     }
 }
 
-const saveSlotItems = (i, items) => write(set(ref(db, `${BASE}/setlisty/slots/${i}/items`), items));
+// --- POWIADOMIENIA WHATSAPP ---
+const waNewIds = new Set();   // utwory dodane w tej sesji – przy poprawce nadal „Nowy utwór”
+const waWork = w => `${w.title}${w.author ? ' – ' + w.author : ''}${w.voicing ? ` (${w.voicing})` : ''}`;
+// setlista: zawsze aktualny stan (kolejna zmiana tej samej setlisty zastępuje wpis)
+function waSlot(i, title, items) {
+    title = (title || '').trim();
+    if (!title || !window.waNotify) return;
+    const list = items.map(live).map((it, k) => `   ${k + 1}. ${it.title}`).join('\n');
+    window.waNotify('rep', `📋 Setlista „${title}”:${list ? '\n' + list : ' (pusta)'}`, 'slot-' + i);
+}
+
+const saveSlotItems = async (i, items) => {
+    const ok = await write(set(ref(db, `${BASE}/setlisty/slots/${i}/items`), items));
+    if (ok) waSlot(i, slots[i]?.title, items);
+    return ok;
+};
 
 async function addWork(id, btn) {
     const w = works[id];
@@ -774,8 +912,8 @@ async function openArchive(id) {
             : `Otworzyć „${a.title}” jako setlistę ${L(activeSlot)} w miejsce „${target.title}”?`;
         if (!confirm(msg)) return;
     }
-    await write(set(ref(db, `${BASE}/setlisty/slots/${activeSlot}`), { title: a.title, items: itemsOf(a), archiveId: id }),
-        `✔ Otwarto jako setlistę ${L(activeSlot)}`);
+    if (await write(set(ref(db, `${BASE}/setlisty/slots/${activeSlot}`), { title: a.title, items: itemsOf(a), archiveId: id }),
+        `✔ Otwarto jako setlistę ${L(activeSlot)}`)) waSlot(activeSlot, a.title, itemsOf(a));
 }
 
 // --- KLIKNIĘCIA ---
@@ -804,7 +942,9 @@ document.addEventListener('click', async e => {
         case 'delete-work':
             if (confirm(`Usunąć utwór „${works[id]?.title}” z bazy? Setlisty, w których jest, zachowają jego kopię.`)) {
                 if (editingWorkId === id) resetForm();
-                write(set(ref(db, `${BASE}/utwory/${id}`), null), '✔ Usunięto utwór');
+                const gone = works[id];
+                write(set(ref(db, `${BASE}/utwory/${id}`), null), '✔ Usunięto utwór')
+                    .then(ok => ok && gone && window.waNotify?.('rep', `❌ Usunięty z repertuaru: ${waWork(gone)}`, 'work-' + id));
             }
             return;
         case 'up': case 'down': {
@@ -843,7 +983,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
     const i = e.target.dataset?.slotTitle;
     if (i === undefined || !isAdmin) return;
-    write(set(ref(db, `${BASE}/setlisty/slots/${i}/title`), e.target.value.trim()));
+    const title = e.target.value.trim();
+    write(set(ref(db, `${BASE}/setlisty/slots/${i}/title`), title)).then(ok => ok && waSlot(i, title, itemsOf(slots[i])));
 });
 document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.dataset?.slotTitle !== undefined) e.target.blur();
@@ -928,6 +1069,8 @@ $('saveWorkBtn').addEventListener('click', async () => {
     const id = editingWorkId || push(ref(db, `${BASE}/utwory`)).key;
     const wasEditing = !!editingWorkId;
     if (await write(set(ref(db, `${BASE}/utwory/${id}`), data), wasEditing ? '✔ Zapisano zmiany' : `✔ Dodano: ${title}`)) {
+        if (!wasEditing) waNewIds.add(id);
+        window.waNotify?.('rep', `${waNewIds.has(id) ? '➕ Nowy utwór' : '✏️ Zaktualizowany'}: ${waWork(data)}${driveUrl ? ' – nuty na Dysku' : ''}`, 'work-' + id);
         // inne utwory tego samego autora z innymi/brakującymi datami – proponujemy ujednolicenie
         if (author && (authorBirth || authorDeath)) {
             const others = Object.entries(works).filter(([wid, w]) => wid !== id && norm(w.author) === norm(author)
