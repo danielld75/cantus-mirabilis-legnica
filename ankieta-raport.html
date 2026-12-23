@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Raport ankiety – Cantus Mirabilis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --paper: #f6f1e6;
+            --paper-2: #efe7d6;
+            --ink: #2a2622;
+            --muted: #7a6f62;
+            --wine: #6d1f2c;
+            --navy: #1f3049;
+            --gold: #a8843c;
+            --rule: rgba(109,31,44,.25);
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #2b2520; color: var(--ink); font-family: 'EB Garamond', Georgia, serif; min-height: 100vh; }
+        [hidden] { display: none !important; }
+
+        .bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; padding: 1rem; font-family: 'EB Garamond', serif; }
+        .bar a, .bar button, .bar select { font: 500 1rem 'EB Garamond', serif; border-radius: 8px; padding: .5rem 1rem; border: 1px solid rgba(246,241,230,.35); background: transparent; color: var(--paper); text-decoration: none; cursor: pointer; }
+        .bar select { background: #3a322b; max-width: 100%; }
+        .bar button.primary { background: var(--paper); color: var(--wine); border-color: var(--paper); font-weight: 600; }
+
+        .sheet { width: min(210mm, calc(100% - 2rem)); min-height: 297mm; margin: 0 auto 2.5rem; background: var(--paper); padding: 18mm 18mm 14mm; position: relative; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+        .sheet::before { content: ''; position: absolute; inset: 8mm; border: 1px solid var(--rule); pointer-events: none; }
+        .sheet::after { content: ''; position: absolute; inset: 9.5mm; border: .5px solid rgba(168,132,60,.45); pointer-events: none; }
+
+        .choir { text-align: center; font-family: 'Cormorant Garamond', serif; font-variant: small-caps; letter-spacing: .32em; color: var(--gold); font-size: 1rem; font-weight: 600; }
+        .doc { text-align: center; font-style: italic; color: var(--muted); margin-top: .15rem; font-size: 1rem; }
+        h1 { font-family: 'Cormorant Garamond', serif; text-align: center; color: var(--wine); font-weight: 700; font-size: 2.7rem; line-height: 1.1; margin: 1.1rem 0 .35rem; }
+        .when { text-align: center; color: var(--navy); font-size: 1.15rem; letter-spacing: .02em; }
+        .desc { text-align: center; font-style: italic; color: var(--muted); margin: .7rem auto 0; max-width: 140mm; line-height: 1.45; white-space: pre-wrap; }
+
+        .ornament { display: flex; align-items: center; gap: .8rem; margin: 1.3rem auto 1.4rem; max-width: 120mm; color: var(--gold); }
+        .ornament::before, .ornament::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+        .ornament svg { width: 28px; height: 14px; }
+
+        .totals { display: flex; justify-content: center; flex-wrap: wrap; gap: .3rem 1.4rem; font-family: 'Cormorant Garamond', serif; font-size: 1.08rem; color: var(--navy); margin-bottom: 1.4rem; }
+        .totals b { color: var(--wine); font-size: 1.25rem; }
+
+        .voices { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem 1.6rem; }
+        .voice { border-top: 2px solid var(--wine); padding-top: .55rem; break-inside: avoid; }
+        .voice.T, .voice.B { border-top-color: var(--navy); }
+        .voice h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 .45rem; font-family: 'Cormorant Garamond', serif; font-variant: small-caps; letter-spacing: .12em; font-size: 1.55rem; color: var(--wine); font-weight: 700; }
+        .voice.T h2, .voice.B h2 { color: var(--navy); }
+        .voice h2 small { font-family: 'EB Garamond', serif; font-variant: normal; letter-spacing: 0; font-size: 1rem; color: var(--muted); font-weight: 400; font-style: italic; }
+        .voice ol { margin: 0; padding-left: 1.6rem; columns: 1; font-size: 1.12rem; line-height: 1.55; }
+        .voice li::marker { color: var(--gold); font-size: .9em; }
+        .voice .none { font-style: italic; color: var(--muted); margin: 0; }
+        .voice.X { grid-column: 1 / -1; border-top-color: var(--gold); }
+        .voice.X h2 { color: var(--gold); }
+        .voice.X ol { columns: 2; }
+
+        .foot { margin-top: 2rem; display: flex; justify-content: space-between; color: var(--muted); font-style: italic; font-size: .92rem; border-top: 1px solid var(--rule); padding-top: .5rem; }
+        .state { text-align: center; font-style: italic; color: var(--muted); padding: 4rem 0; font-size: 1.2rem; }
+
+        @media (max-width: 640px) {
+            .sheet { padding: 12mm 10mm; min-height: auto; }
+            .sheet::before { inset: 4mm; } .sheet::after { inset: 5mm; }
+            h1 { font-size: 2rem; }
+            .voices { grid-template-columns: 1fr; }
+            .voice.X ol { columns: 1; }
+        }
+        @page { size: A4; margin: 0; }
+        @media print {
+            body { background: none; }
+            .bar { display: none !important; }
+            .sheet { width: 210mm; min-height: 297mm; margin: 0; box-shadow: none; }
+            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="bar">
+    <a href="ankieta.html">◀ Ankieta</a>
+    <select id="evSelect" aria-label="Wybierz wydarzenie"></select>
+    <button class="primary" onclick="window.print()">🖨 Drukuj / PDF</button>
+</div>
+
+<article class="sheet" id="sheet">
+    <div class="state">Wczytuję…</div>
+</article>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyArjPTjW2VSW5F1jS5WtbyvQpjJDraJh1U",
+    authDomain: "cantus-calendar.firebaseapp.com",
+    databaseURL: "https://cantus-calendar-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "cantus-calendar",
+    storageBucket: "cantus-calendar.firebasestorage.app",
+    messagingSenderId: "241605051345",
+    appId: "1:241605051345:web:d3a2fb69447798456296f0",
+    measurementId: "G-BRV1GCH9HS"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
+const VOICES = [['S', 'Soprany'], ['A', 'Alty'], ['T', 'Tenory'], ['B', 'Basy']];
+
+let events = {}, signups = {}, members = {}, priv = {}, isAdmin = false, loaded = { a: false, m: false };
+let current = new URLSearchParams(location.search).get('e') || '';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pubLabel = id => { const m = members[id]; return m.short ? `${m.name} ${m.short}.` : m.name; };
+const nameOf = id => { const sn = isAdmin && priv[id]?.surname; return sn ? `${members[id].name} ${sn}` : pubLabel(id); };
+const sortName = id => isAdmin && priv[id]?.surname ? `${priv[id].surname} ${members[id].name}` : nameOf(id);
+const parseDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const WD = ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const plural = (n, one, few, many) => n === 1 ? one : ([2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100) ? few : many);
+
+onValue(ref(db, 'ankiety'), snap => { const v = snap.val() || {}; events = v.wydarzenia || {}; signups = v.zapisy || {}; loaded.a = true; render(); },
+    () => { $('sheet').innerHTML = '<div class="state">Nie udało się wczytać danych.</div>'; });
+onValue(ref(db, 'driversi/members'), snap => { members = snap.val() || {}; loaded.m = true; render(); });
+let unsubPriv = null;
+onAuthStateChanged(auth, user => {
+    isAdmin = !!user && user.uid === DANIEL_UID;
+    if (isAdmin && !unsubPriv) unsubPriv = onValue(ref(db, 'chor_prywatne'), snap => { priv = snap.val() || {}; render(); });
+    render();
+});
+
+$('evSelect').onchange = e => {
+    current = e.target.value;
+    history.replaceState(null, '', `?e=${encodeURIComponent(current)}`);
+    render();
+};
+
+function renderSelect(ids) {
+    $('evSelect').innerHTML = ids.map(id => {
+        const e = events[id];
+        return `<option value="${esc(id)}" ${id === current ? 'selected' : ''}>${esc(parseDate(e.date).toLocaleDateString('pl-PL'))} – ${esc(e.name)}</option>`;
+    }).join('');
+}
+
+function render() {
+    if (!loaded.a || !loaded.m) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const ids = Object.keys(events).filter(id => events[id]?.date).sort((a, b) => events[a].date.localeCompare(events[b].date));
+    if (!ids.length) { $('evSelect').hidden = true; $('sheet').innerHTML = '<div class="state">Nie ma jeszcze żadnych wydarzeń w ankiecie.</div>'; return; }
+    if (!events[current]) current = ids.find(id => events[id].date >= today) || ids[ids.length - 1];
+    renderSelect(ids);
+
+    const e = events[current];
+    const d = parseDate(e.date);
+    const signed = Object.keys(signups[current] || {}).filter(id => members[id]);
+    const groups = {};
+    signed.forEach(id => { const v = members[id].voice || 'X'; (groups[v] ||= []).push(id); });
+    Object.values(groups).forEach(g => g.sort((a, b) => sortName(a).localeCompare(sortName(b), 'pl')));
+    document.title = `Raport – ${e.name}`;
+
+    const block = (v, label) => {
+        const g = groups[v] || [];
+        return `<section class="voice ${v}">
+            <h2>${label}<small>${g.length} ${plural(g.length, 'osoba', 'osoby', 'osób')}</small></h2>
+            ${g.length ? `<ol>${g.map(id => `<li>${esc(nameOf(id))}</li>`).join('')}</ol>` : '<p class="none">brak zgłoszeń</p>'}
+        </section>`;
+    };
+    const now = new Date();
+    $('sheet').innerHTML = `
+        <div class="choir">Cantus Mirabilis</div>
+        <div class="doc">lista obecności na wydarzeniu</div>
+        <h1>${esc(e.name)}</h1>
+        <div class="when">${WD[d.getDay()]}, ${d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })}${e.time ? ` · godz. ${esc(e.time)}` : ''}</div>
+        ${e.desc ? `<p class="desc">${esc(e.desc)}</p>` : ''}
+        <div class="ornament"><svg viewBox="0 0 28 14" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 7 Q7 1 14 7 Q21 13 26 7"/><circle cx="14" cy="7" r="1.6" fill="currentColor"/></svg></div>
+        <div class="totals">
+            <span>Razem: <b>${signed.length}</b></span>
+            ${VOICES.map(([v, l]) => `<span>${l}: <b>${(groups[v] || []).length}</b></span>`).join('')}
+        </div>
+        <div class="voices">
+            ${VOICES.map(([v, l]) => block(v, l)).join('')}
+            ${groups.X?.length ? block('X', 'Bez przypisanego głosu') : ''}
+        </div>
+        <div class="foot"><span>Cantus Mirabilis · Legnica</span><span>stan na ${now.toLocaleDateString('pl-PL')}, godz. ${now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}</span></div>`;
+}
+</script>
+</body>
+</html>
