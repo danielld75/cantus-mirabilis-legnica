@@ -136,7 +136,13 @@
 
         .member-table { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
         .member-table li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-        .member-table input { flex: 1; min-width: 160px; padding: .5rem .7rem; }
+        .member-table input { flex: 1; min-width: 120px; padding: .5rem .7rem; }
+        .member-table select, .row > select { width: auto; padding: .5rem .6rem; }
+        .voice { font-size: .7rem; font-weight: 600; letter-spacing: .05em; border-radius: 6px; padding: .1rem .4rem; margin-left: .35rem; vertical-align: middle; }
+        .voice.S { background: rgba(240,128,160,.15); color: #f08aa8; }
+        .voice.A { background: rgba(190,140,255,.15); color: #c39bff; }
+        .voice.T { background: rgba(111,179,255,.15); color: #7fbcff; }
+        .voice.B { background: rgba(127,209,127,.15); color: #8fd68f; }
         .status { font-size: .75rem; padding: .2rem .55rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); min-width: 74px; text-align: center; }
         .status.driver { color: var(--gold); border-color: rgba(201,162,77,.5); }
         .status.passenger { color: var(--passenger); border-color: rgba(111,179,255,.5); }
@@ -251,9 +257,14 @@
         <div id="adminArea" hidden>
             <h3>Dodaj członka chóru</h3>
             <div class="row">
-                <input id="newMemberName" type="text" placeholder="Imię i nazwisko">
+                <input id="newMemberName" type="text" placeholder="Imię">
+                <input id="newMemberSurname" type="text" placeholder="Nazwisko">
+                <select id="newMemberVoice" aria-label="Głos">
+                    <option value="">Głos…</option><option value="S">Sopran</option><option value="A">Alt</option><option value="T">Tenor</option><option value="B">Bas</option>
+                </select>
                 <button class="btn btn-primary" id="addMemberBtn">Dodaj</button>
             </div>
+            <p class="hint">Nazwisko widzi tylko administrator. Na stronie publicznej pokazuje się imię i pierwsza litera nazwiska (przy takich samych imionach i literach – więcej liter).</p>
 
             <h3>Członkowie chóru</h3>
             <ul class="member-table" id="memberTable"></ul>
@@ -292,20 +303,54 @@ const db = getDatabase(app);
 const auth = getAuth(app);
 
 // Dane leżą w osobnej gałęzi /driversi, więc nie mieszają się z kalendarzem:
-//   driversi/members/{id}  = { name }
+//   driversi/members/{id}  = { name: imię, short: 'Te' (litery nazwiska do wyświetlania), voice: 'S'|'A'|'T'|'B' }
+//   chor_prywatne/{id}     = { surname }   ← widoczne tylko dla administratora
 //   driversi/signups/{id}  = { role:'driver', seats }  albo  { role:'passenger', driverId }
 const BASE = 'driversi';
 
 let members = {};
 let signups = {};
+let priv = {};          // nazwiska – tylko admin
+let privLoaded = false;
 let isAdmin = false;
+const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
+const VOICES = { S: 'Sopran', A: 'Alt', T: 'Tenor', B: 'Bas' };
 let role = 'driver';
 
 const $ = id => document.getElementById(id);
 
 // --- POMOCNICZE ---
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nameOf = id => members[id]?.name ?? '(usunięty)';
+const norm = s => String(s ?? '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const pubLabel = id => { const m = members[id]; if (!m) return '(usunięty)'; return m.short ? `${m.name} ${m.short}.` : m.name; };
+const fullName = id => { const m = members[id]; if (!m) return '(usunięty)'; const sn = priv[id]?.surname; return sn ? `${m.name} ${sn}` : pubLabel(id); };
+const nameOf = id => isAdmin ? fullName(id) : pubLabel(id);
+const voiceTag = id => { const v = members[id]?.voice; return v ? `<span class="voice ${v}" title="${VOICES[v]}">${v}</span>` : ''; };
+
+// Litery nazwiska: tyle, ile trzeba, by odróżnić osoby o tym samym imieniu (Jan Te. / Jan Tr.)
+function computeShorts(mem, pv) {
+    const groups = {}, out = {};
+    for (const id of Object.keys(mem)) (groups[norm(mem[id].name)] ||= []).push(id);
+    for (const ids of Object.values(groups)) for (const id of ids) {
+        const sn = (pv[id]?.surname || '').trim();
+        if (!sn) { out[id] = ''; continue; }
+        const others = ids.filter(o => o !== id).map(o => (pv[o]?.surname || '').trim()).filter(Boolean);
+        let k = 1;
+        while (k < sn.length && others.some(o => norm(o.slice(0, k)) === norm(sn.slice(0, k)))) k++;
+        out[id] = sn.charAt(0).toUpperCase() + sn.slice(1, k);
+    }
+    return out;
+}
+// Ścieżki (od korzenia) aktualizujące skróty po zmianie imion/nazwisk
+function shortPaths(mem, pv) {
+    const sh = computeShorts(mem, pv), paths = {};
+    for (const id of Object.keys(mem)) if ((mem[id].short || '') !== sh[id]) paths[`${BASE}/members/${id}/short`] = sh[id] || null;
+    return paths;
+}
+async function rootUpdate(paths, okMsg) {
+    try { await update(ref(db), paths); if (okMsg) toast(okMsg); return true; }
+    catch { toast('Brak uprawnień albo błąd zapisu', true); return false; }
+}
 const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), 'pl');
 const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
@@ -337,14 +382,41 @@ onValue(ref(db, BASE), snap => {
     members = v.members || {};
     signups = v.signups || {};
     render();
+    maybeMigrate();
 }, () => toast('Nie udało się wczytać danych z serwera', true));
 
+let unsubPriv = null;
 onAuthStateChanged(auth, user => {
-    isAdmin = !!user;
+    isAdmin = !!user && user.uid === DANIEL_UID;
     $('loginArea').hidden = isAdmin;
     $('adminArea').hidden = !isAdmin;
+    if (isAdmin && !unsubPriv) {
+        unsubPriv = onValue(ref(db, 'chor_prywatne'), snap => { priv = snap.val() || {}; privLoaded = true; render(); maybeMigrate(); },
+            () => toast('Nie udało się wczytać nazwisk', true));
+    }
+    if (!isAdmin && unsubPriv) { unsubPriv(); unsubPriv = null; priv = {}; privLoaded = false; }
+    if (user && !isAdmin) toast('To konto nie ma uprawnień administratora', true);
     render();
 });
+
+// Jednorazowo: dawne wpisy „Imię Nazwisko” w jednym polu → imię publicznie, nazwisko do części prywatnej
+let migrateAsked = false;
+async function maybeMigrate() {
+    if (migrateAsked || !privLoaded || !isAdmin) return;
+    const legacy = Object.keys(members).filter(id => /\s/.test((members[id].name || '').trim()) && !priv[id]?.surname);
+    if (!legacy.length) return;
+    migrateAsked = true;
+    if (!confirm(`${legacy.length} os. ma zapisane imię i nazwisko w jednym polu (widoczne publicznie).\nRozdzielić je teraz? Pierwsze słowo zostanie imieniem, reszta – nazwiskiem (ukrytym). Potem możesz je poprawić.`)) return;
+    const mem = structuredClone(members), pv = structuredClone(priv), paths = {};
+    legacy.forEach(id => {
+        const [first, ...rest] = members[id].name.trim().split(/\s+/);
+        mem[id].name = first; pv[id] = { surname: rest.join(' ') };
+        paths[`${BASE}/members/${id}/name`] = first;
+        paths[`chor_prywatne/${id}/surname`] = rest.join(' ');
+    });
+    Object.assign(paths, shortPaths(mem, pv));
+    await rootUpdate(paths, '✔ Rozdzielono imiona i nazwiska');
+}
 
 // --- RENDER ---
 function render() {
@@ -360,7 +432,7 @@ function renderSelects() {
     const ms = $('memberSelect');
     const prevMember = ms.value;
     const free = unassignedIds();
-    ms.innerHTML = `<option value="">— wybierz swoje imię i nazwisko —</option>` +
+    ms.innerHTML = `<option value="">— wybierz swoje imię —</option>` +
         free.map(id => `<option value="${id}">${esc(nameOf(id))}</option>`).join('');
     if (free.includes(prevMember)) ms.value = prevMember;
     ms.disabled = free.length === 0;
@@ -422,7 +494,7 @@ function renderDrivers() {
                 <div class="driver-head">
                     <div class="avatar">${esc(initials(nameOf(d)))}</div>
                     <div>
-                        <div class="driver-name">${esc(nameOf(d))}</div>
+                        <div class="driver-name">${esc(nameOf(d))}${voiceTag(d)}</div>
                         <div class="driver-sub ${free > 0 ? 'free' : ''}">${sub}</div>
                     </div>
                 </div>
@@ -452,7 +524,7 @@ function renderUnassigned() {
     const ids = unassignedIds();
     $('freeCount').textContent = ids.length ? `(${ids.length})` : '';
     $('unassignedBoard').innerHTML = ids.length
-        ? ids.map(id => `<span class="chip">${esc(nameOf(id))}</span>`).join('')
+        ? ids.map(id => `<span class="chip">${esc(nameOf(id))}${voiceTag(id)}</span>`).join('')
         : `<p class="empty">${Object.keys(members).length ? 'Wszyscy są zapisani.' : 'Lista członków jest pusta – dodaje ich administrator.'}</p>`;
 }
 
@@ -471,10 +543,15 @@ function renderMemberTable() {
     $('memberTable').innerHTML = ids.length ? ids.map(id => {
         const s = signups[id];
         const status = !s ? ['', 'niezapisany'] : s.role === 'driver' ? ['driver', 'kierowca'] : ['passenger', 'pasażer'];
+        const v = members[id].voice || '';
         return `
             <li>
-                <input type="text" value="${esc(nameOf(id))}" data-name-input="${id}" aria-label="Imię i nazwisko">
-                <span class="status ${status[0]}">${status[1]}</span>
+                <input type="text" value="${esc(members[id].name)}" data-name-input="${id}" aria-label="Imię" placeholder="Imię">
+                <input type="text" value="${esc(priv[id]?.surname || '')}" data-surname-input="${id}" aria-label="Nazwisko" placeholder="Nazwisko">
+                <select data-voice-input="${id}" aria-label="Głos">
+                    <option value="">Głos…</option>${Object.entries(VOICES).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}
+                </select>
+                <span class="status ${status[0]}" title="Na stronie: ${esc(pubLabel(id))}">${status[1]}</span>
                 <button class="btn btn-ghost btn-sm" data-action="rename" data-id="${id}">Zapisz</button>
                 ${s ? `<button class="btn btn-ghost btn-sm" data-action="unassign" data-id="${id}">Odznacz</button>` : ''}
                 <button class="btn btn-danger btn-sm" data-action="delete" data-id="${id}">Usuń</button>
@@ -544,15 +621,27 @@ document.addEventListener('click', async e => {
     }
 
     if (action === 'rename') {
-        const input = document.querySelector(`[data-name-input="${id}"]`);
-        const name = input.value.trim();
-        if (!name) return toast('Imię i nazwisko nie może być puste', true);
-        adminUpdate({ [`members/${id}/name`]: name }, '✔ Zapisano zmianę');
+        const name = document.querySelector(`[data-name-input="${id}"]`).value.trim();
+        const surname = document.querySelector(`[data-surname-input="${id}"]`).value.trim();
+        const voice = document.querySelector(`[data-voice-input="${id}"]`).value;
+        if (!name) return toast('Imię nie może być puste', true);
+        const mem = structuredClone(members), pv = structuredClone(priv);
+        mem[id].name = name; pv[id] = { surname };
+        rootUpdate({
+            [`${BASE}/members/${id}/name`]: name,
+            [`${BASE}/members/${id}/voice`]: voice || null,
+            [`chor_prywatne/${id}`]: surname ? { surname } : null,
+            ...shortPaths(mem, pv)
+        }, '✔ Zapisano zmianę');
     }
 
     if (action === 'delete') {
         if (confirm(`Usunąć ${nameOf(id)} z listy członków?`)) {
-            adminUpdate({ [`members/${id}`]: null, ...unassignPaths(id) }, '✔ Usunięto');
+            const mem = structuredClone(members), pv = structuredClone(priv);
+            delete mem[id]; delete pv[id];
+            const paths = { [`chor_prywatne/${id}`]: null, ...shortPaths(mem, pv) };
+            Object.entries({ [`members/${id}`]: null, ...unassignPaths(id) }).forEach(([k, v]) => paths[`${BASE}/${k}`] = v);
+            rootUpdate(paths, '✔ Usunięto');
         }
     }
 });
@@ -576,12 +665,20 @@ document.addEventListener('change', e => {
 
 $('addMemberBtn').addEventListener('click', async () => {
     const name = $('newMemberName').value.trim();
-    if (!name) return toast('Wpisz imię i nazwisko', true);
-    try {
-        await set(push(ref(db, `${BASE}/members`)), { name });
-        $('newMemberName').value = '';
-        toast(`✔ Dodano: ${name}`);
-    } catch { toast('Brak uprawnień do zapisu', true); }
+    const surname = $('newMemberSurname').value.trim();
+    const voice = $('newMemberVoice').value;
+    if (!name) return toast('Wpisz imię', true);
+    if (/\s/.test(name) && !surname) return toast('Nazwisko wpisz w osobnym polu', true);
+    const id = push(ref(db, `${BASE}/members`)).key;
+    const mem = { ...structuredClone(members), [id]: { name } }, pv = { ...structuredClone(priv), [id]: { surname } };
+    const paths = { [`${BASE}/members/${id}`]: { name, ...(voice ? { voice } : {}) }, ...shortPaths(mem, pv) };
+    if (surname) paths[`chor_prywatne/${id}`] = { surname };
+    // skrót nowej osoby zapisujemy w tym samym obiekcie (żeby nie nadpisać go osobną ścieżką)
+    const sp = `${BASE}/members/${id}/short`;
+    if (sp in paths) { if (paths[sp]) paths[`${BASE}/members/${id}`].short = paths[sp]; delete paths[sp]; }
+    if (await rootUpdate(paths, `✔ Dodano: ${name}${surname ? ' ' + surname : ''}`)) {
+        $('newMemberName').value = ''; $('newMemberSurname').value = ''; $('newMemberVoice').value = '';
+    }
 });
 $('newMemberName').addEventListener('keydown', e => { if (e.key === 'Enter') $('addMemberBtn').click(); });
 
