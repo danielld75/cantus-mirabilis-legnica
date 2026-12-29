@@ -181,6 +181,13 @@
         }
         .items .ctrl button { min-height: 32px; }
         .slot-empty { color: var(--muted); font-size: .88rem; font-style: italic; margin: 1rem 0 0; }
+        .items .ext-note { font-style: italic; color: #cbb98f; }
+        .ext-badge { font-size: .68rem; letter-spacing: .04em; border: 1px dashed rgba(201,162,77,.5); color: var(--gold); border-radius: 6px; padding: .05rem .4rem; font-style: normal; }
+        .ext-add { margin-top: .8rem; padding-top: .7rem; border-top: 1px dashed rgba(255,255,255,.1); }
+        .ext-add summary { cursor: pointer; color: var(--gold); font-size: .88rem; list-style: none; }
+        .ext-add summary::-webkit-details-marker { display: none; }
+        .ext-add .ext-row { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
+        .ext-add input { flex: 1 1 160px; min-width: 0; }
         .slot-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .9rem; padding-top: .8rem; border-top: 1px dashed var(--line); }
 
         .btn { border: 0; border-radius: 10px; padding: .7rem 1.2rem; cursor: pointer; font-weight: 600; }
@@ -504,7 +511,8 @@ const auth = getAuth(app);
 
 // Struktura w bazie:
 //   repertuar/utwory/{id}              = { title, author, difficulty (1–6), voicing, driveUrl }
-//   repertuar/setlisty/slots/{0..3}    = { title, items:[{workId,title,author,voicing,difficulty,driveUrl}], archiveId? }
+//   repertuar/setlisty/slots/{0..3}    = { title, items:[{workId,title,author,voicing,difficulty,driveUrl} | {ext:true,title,note}], archiveId? }
+//   (ext – pozycja „z zewnątrz”: np. śpiew jednogłosowy albo uwaga; tylko tytuł i adnotacja)
 //   repertuar/setlisty/archive/{id}    = { title, items, savedAt }
 // Setlisty trzymają kopię danych utworu (gdyby utwór został usunięty), ale wyświetlają
 // aktualne dane z bazy – zmiana linku do Dysku od razu pojawia się też w setlistach.
@@ -744,6 +752,13 @@ function renderArchiveResults() {
 $('archSearch').addEventListener('input', renderArchiveResults);
 
 function itemHTML(raw, controls = '') {
+    if (raw.ext) return `<li class="ext">
+        <div class="info">
+            <span class="t">${esc(raw.title)}</span>
+            <span class="sub">${raw.note ? `<span class="ext-note">${esc(raw.note)}</span>` : ''}${isAdmin ? '<span class="ext-badge">spoza repertuaru</span>' : ''}</span>
+        </div>
+        ${controls}
+    </li>`;
     const it = live(raw);
     return `<li>
         <div class="info">
@@ -769,7 +784,7 @@ function slotState(slot) {
     if (!slot) return ['', ''];
     const a = slot.archiveId && archive[slot.archiveId];
     if (!a) return itemsOf(slot).length || slot.title ? ['dirty', 'Niezapisana w archiwum'] : ['', ''];
-    const sig = x => JSON.stringify([x.title || '', itemsOf(x).map(i => i.workId)]);
+    const sig = x => JSON.stringify([x.title || '', itemsOf(x).map(i => i.ext ? `ext:${i.title}|${i.note || ''}` : i.workId)]);
     return sig(a) === sig(slot) ? ['saved', 'Zapisana w archiwum'] : ['dirty', 'Niezapisane zmiany'];
 }
 
@@ -807,9 +822,19 @@ function renderSlots() {
                 <span class="ctrl">
                     <button class="icon-btn" data-action="up" data-slot="${i}" data-idx="${j}" ${j === 0 ? 'disabled' : ''} aria-label="W górę">↑</button>
                     <button class="icon-btn" data-action="down" data-slot="${i}" data-idx="${j}" ${j === items.length - 1 ? 'disabled' : ''} aria-label="W dół">↓</button>
+                    ${it.ext ? `<button class="icon-btn" data-action="edit-ext" data-slot="${i}" data-idx="${j}" aria-label="Edytuj pozycję">✎</button>` : ''}
                     <button class="icon-btn danger" data-action="remove-item" data-slot="${i}" data-idx="${j}" aria-label="Usuń z setlisty">✕</button>
                 </span>`)).join('')}</ol>`
             : `<p class="slot-empty">${s?.title ? 'Wyszukaj utwór i dotknij ＋, żeby go dodać.' : 'Zacznij od nadania tytułu.'}</p>`}
+            ${s?.title ? `
+            <details class="ext-add" ${extOpen.has(i) ? 'open' : ''} data-ext-details="${i}">
+                <summary>＋ Pozycja spoza repertuaru (np. śpiew jednogłosowy, uwaga)</summary>
+                <div class="ext-row">
+                    <input type="text" data-ext-title="${i}" placeholder="Tytuł, np. Kyrie (jednogłosowo)">
+                    <input type="text" data-ext-note="${i}" placeholder="Adnotacja (opcjonalnie)">
+                    <button class="btn btn-ghost btn-sm" data-action="add-ext" data-slot="${i}">Dodaj</button>
+                </div>
+            </details>` : ''}
             ${s && (items.length || s.title) ? `
             <div class="slot-actions">
                 ${linked
@@ -860,6 +885,39 @@ const saveSlotItems = async (i, items) => {
     return ok;
 };
 
+// --- POZYCJE „Z ZEWNĄTRZ” (bez utworu z bazy) ---
+const extOpen = new Set();   // które formularze są rozwinięte (żeby nie zwijały się po odświeżeniu)
+document.addEventListener('toggle', e => {
+    const d = e.target.closest?.('[data-ext-details]');
+    if (!d) return;
+    const i = Number(d.dataset.extDetails);
+    d.open ? extOpen.add(i) : extOpen.delete(i);
+}, true);
+async function addExt(i) {
+    const tIn = document.querySelector(`[data-ext-title="${i}"]`), nIn = document.querySelector(`[data-ext-note="${i}"]`);
+    const title = tIn.value.trim(), note = nIn.value.trim();
+    if (!title) { toast('Wpisz tytuł pozycji', true); tIn.focus(); return; }
+    const items = itemsOf(slots[i]);
+    items.push({ ext: true, title, note });
+    if (await saveSlotItems(i, items)) { toast(`+ ${title}`); setTimeout(() => document.querySelector(`[data-ext-title="${i}"]`)?.focus(), 50); }
+}
+async function editExt(i, j) {
+    const items = itemsOf(slots[i]);
+    const it = items[j];
+    if (!it?.ext) return;
+    const title = prompt('Tytuł pozycji:', it.title);
+    if (title === null) return;
+    if (!title.trim()) return toast('Tytuł nie może być pusty', true);
+    const note = prompt('Adnotacja (może być pusta):', it.note || '');
+    if (note === null) return;
+    items[j] = { ext: true, title: title.trim(), note: note.trim() };
+    if (await saveSlotItems(i, items)) toast('✔ Zapisano');
+}
+document.addEventListener('keydown', e => {
+    const el = e.target.closest?.('[data-ext-title],[data-ext-note]');
+    if (el && e.key === 'Enter') { e.preventDefault(); addExt(Number(el.dataset.extTitle ?? el.dataset.extNote)); }
+});
+
 async function addWork(id, btn) {
     const w = works[id];
     const slot = slots[activeSlot];
@@ -886,7 +944,7 @@ async function addWork(id, btn) {
 
 async function saveToArchive(i, asNew) {
     const s = slots[i];
-    const items = itemsOf(s).map(live).map(it => copyOf(it.workId, it));
+    const items = itemsOf(s).map(it => it.ext ? { ext: true, title: it.title, note: it.note || '' } : copyOf(it.workId, live(it)));
     if (!s?.title?.trim()) return toast('Setlista musi mieć tytuł', true);
     if (!items.length) return toast('Setlista jest pusta', true);
 
@@ -958,6 +1016,8 @@ document.addEventListener('click', async e => {
             items.splice(j, 1);
             return saveSlotItems(i, items);
         }
+        case 'add-ext': return addExt(i);
+        case 'edit-ext': return editExt(i, j);
         case 'report': return openReport(i);
         case 'archive-save': return saveToArchive(i, false);
         case 'archive-save-new': return saveToArchive(i, true);
@@ -1221,7 +1281,7 @@ function openReport(i) {
     if (!items.length) return toast('Setlista jest pusta', true);
 
     const total = items.reduce((a, it) => a + (parseDur(it.duration) ?? 0), 0);
-    const missing = items.filter(it => parseDur(it.duration) === null).length;
+    const missing = items.filter(it => !it.ext && parseDur(it.duration) === null).length;
     const anyNotes = items.some(it => (it.note || '').trim());
     const anyLiving = items.some(it => (it.author || '').trim() && (it.authorBirth || '').trim() && !(it.authorDeath || '').trim());
     const today = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -1230,6 +1290,11 @@ function openReport(i) {
     const unknownAuthor = `<span class="anon"><span class="q">?</span><em>autor nieznany</em></span>`;
 
     const rows = items.map((it, k) => {
+        if (it.ext) return `<tr class="ext">
+            <td class="lp">${k + 1}.</td>
+            <td class="title">${esc(it.title)}${it.note ? `<div class="extnote">${esc(it.note)}</div>` : ''}</td>
+            <td class="author"></td><td class="date"></td><td class="date"></td><td class="dur"></td><td class="note"></td>
+        </tr>`;
         const author = (it.author || '').trim();
         const b = (it.authorBirth || '').trim();
         const d = (it.authorDeath || '').trim();
@@ -1298,6 +1363,7 @@ function openReport(i) {
     .living { display:inline-flex; align-items:center; gap:.35rem; color:var(--gold); font-style:italic; }
     .fermata { width:24px; height:14px; }
     .note, th.note { display:none; }
+    .extnote { font-style:italic; font-weight:400; font-size:.92rem; color:var(--muted); margin-top:.1rem; }
     body.show-notes .note, body.show-notes th.note { display:table-cell; }
     td.note { font-size:.92rem; color:#4d4136; white-space:pre-wrap; max-width:260px; }
     tfoot td { padding:.8rem .6rem 0; font-family:'Cormorant Garamond', serif; font-size:1.12rem; }
