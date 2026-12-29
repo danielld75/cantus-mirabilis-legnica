@@ -163,12 +163,14 @@
             .holiday-name { display: none; }
         }
         @media (prefers-reduced-motion: reduce) { .fade { transition: none; opacity: 1; transform: none; } }
-            .next-alert { position: fixed; top: 1.2rem; left: 50%; transform: translate(-50%, -140%); z-index: 1000; display: flex; align-items: center; gap: .6rem;
+            .next-alert { position: fixed; top: 1.2rem; left: 50%; transform: translate(-50%, -140%); z-index: 1000; display: grid; gap: .45rem;
             background: #171717; color: #eaeaea; border: 1px solid var(--c, #c9a24d); border-left-width: 5px; border-radius: 14px; padding: .8rem 1.2rem;
             box-shadow: 0 10px 40px rgba(0,0,0,.55); font-size: 1rem; max-width: calc(100vw - 2rem); opacity: 0; transition: transform .4s ease, opacity .4s ease; }
         .next-alert.show { transform: translate(-50%, 0); opacity: 1; }
-        .next-alert b { color: var(--c, #c9a24d); }
-        .next-alert span::first-letter { text-transform: uppercase; }
+        .next-alert > b { color: var(--c, #c9a24d); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+        .next-alert .na-row { display: flex; align-items: center; gap: .6rem; }
+        .next-alert .na-row span::first-letter { text-transform: uppercase; }
+        .next-alert .na-row i { font-style: normal; font-weight: 600; color: var(--c); margin-right: .15rem; }
         @media (prefers-reduced-motion: reduce) { .next-alert { transition: opacity .2s; } }
 </style>
 </head>
@@ -641,24 +643,30 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
         if (nextAlertShown) return;
         nextAlertShown = true;
         const today = ymd(new Date());
-        const next = Object.keys(events).filter(k => k >= today).sort()
-            .flatMap(k => (events[k] || []).filter(ev => ev && ev.type !== 'proba')
-                .sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(ev => ({ k, ev })))[0];
-        if (!next) return;
-        const d = keyToDate(next.k);
-        const when = next.k === today ? 'Dziś' : `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
-        const t = typeOf(next.ev.type);
-        const title = String(next.ev.title || '').replace(/<[^>]*>/g, '').trim();
-        const kind = t.label.toLowerCase();
-        const what = !title ? kind : title.toLowerCase().includes(kind) ? title : `${kind} – ${title}`;
+        // najbliższy dzień z wydarzeniem innym niż próba – wszystkie takie wydarzenia z tego dnia
+        const dayKey = Object.keys(events).filter(k => k >= today).sort()
+            .find(k => (events[k] || []).some(ev => ev && ev.type !== 'proba'));
+        if (!dayKey) return;
+        const list = events[dayKey].filter(ev => ev && ev.type !== 'proba').sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        const d = keyToDate(dayKey);
+        const when = dayKey === today ? 'Dziś' : `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+        const line = ev => {
+            const t = typeOf(ev.type);
+            const title = String(ev.title || '').replace(/<[^>]*>/g, '').trim();
+            const kind = t.label.toLowerCase();
+            let what = !title ? kind : title.toLowerCase().includes(kind) ? title : `${kind} – ${title}`;
+            what = what.charAt(0).toUpperCase() + what.slice(1);
+            return `<div class="na-row" style="--c:${t.color}">${tagHTML(ev.type)}<span>${ev.time ? `<i>${escapeHTML(ev.time)}</i> ` : ''}${escapeHTML(what)}</span></div>`;
+        };
         const el = document.createElement('div');
         el.className = 'next-alert';
         el.setAttribute('role', 'status');
-        el.style.setProperty('--c', t.color);
-        el.innerHTML = `${tagHTML(next.ev.type)}<span><b>${escapeHTML(when)}</b> ${escapeHTML(what)}${next.ev.time ? `, godz. ${escapeHTML(next.ev.time)}` : ''}</span>`;
+        el.style.setProperty('--c', typeOf(list[0].type).color);
+        el.innerHTML = `<b>${escapeHTML(when)}</b>${list.map(line).join('')}`;
         document.body.appendChild(el);
         requestAnimationFrame(() => el.classList.add('show'));
-        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 2000);
+        const ms = 2000 + (list.length - 1) * 1000;   // 2 s, +1 s za każde kolejne wydarzenie
+        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, ms);
     }
     onValue(ref(db, 'kalendarzUstawienia/pominieteProby'), snap => { skipped = snap.val() || {}; refreshViews(); });
     onValue(ref(db, 'repertuar'), snap => { repData = snap.val() || {}; renderRepPicker(); });
