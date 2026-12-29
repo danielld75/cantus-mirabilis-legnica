@@ -167,7 +167,9 @@
             background: #171717; color: #eaeaea; border: 1px solid var(--c, #c9a24d); border-left-width: 5px; border-radius: 14px; padding: .8rem 1.2rem;
             box-shadow: 0 10px 40px rgba(0,0,0,.55); font-size: 1rem; max-width: calc(100vw - 2rem); opacity: 0; transition: transform .4s ease, opacity .4s ease; }
         .next-alert.show { transform: translate(-50%, 0); opacity: 1; }
-        .next-alert > b { color: var(--c, #c9a24d); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+        .next-alert .na-day { display: grid; gap: .4rem; }
+        .next-alert .na-day + .na-day { border-top: 1px solid rgba(255,255,255,.08); padding-top: .5rem; }
+        .next-alert .na-day > b { color: var(--c, #c9a24d); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
         .next-alert .na-row { display: flex; align-items: center; gap: .6rem; }
         .next-alert .na-row span::first-letter { text-transform: uppercase; }
         .next-alert .na-row i { font-style: normal; font-weight: 600; color: var(--c); margin-right: .15rem; }
@@ -643,13 +645,13 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
         if (nextAlertShown) return;
         nextAlertShown = true;
         const today = ymd(new Date());
-        // najbliższy dzień z wydarzeniem innym niż próba – wszystkie takie wydarzenia z tego dnia
-        const dayKey = Object.keys(events).filter(k => k >= today).sort()
-            .find(k => (events[k] || []).some(ev => ev && ev.type !== 'proba'));
-        if (!dayKey) return;
-        const list = events[dayKey].filter(ev => ev && ev.type !== 'proba').sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-        const d = keyToDate(dayKey);
-        const when = dayKey === today ? 'Dziś' : `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+        // najbliższy dzień z wydarzeniem innym niż próba + kolejne takie wydarzenia w ciągu półtora tygodnia (10 dni) od niego
+        const notProba = k => (events[k] || []).filter(ev => ev && ev.type !== 'proba');
+        const firstKey = Object.keys(events).filter(k => k >= today).sort().find(k => notProba(k).length);
+        if (!firstKey) return;
+        const limit = keyToDate(firstKey); limit.setDate(limit.getDate() + 10);
+        const limitKey = ymd(limit);
+        const days = Object.keys(events).filter(k => k >= firstKey && k <= limitKey && notProba(k).length).sort();
         const line = ev => {
             const t = typeOf(ev.type);
             const title = String(ev.title || '').replace(/<[^>]*>/g, '').trim();
@@ -658,14 +660,22 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
             what = what.charAt(0).toUpperCase() + what.slice(1);
             return `<div class="na-row" style="--c:${t.color}">${tagHTML(ev.type)}<span>${ev.time ? `<i>${escapeHTML(ev.time)}</i> ` : ''}${escapeHTML(what)}</span></div>`;
         };
+        let total = 0;
+        const html = days.map(k => {
+            const d = keyToDate(k);
+            const when = k === today ? 'Dziś' : `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+            const list = notProba(k).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+            total += list.length;
+            return `<div class="na-day"><b style="--c:${typeOf(list[0].type).color}">${escapeHTML(when)}</b>${list.map(line).join('')}</div>`;
+        }).join('');
         const el = document.createElement('div');
         el.className = 'next-alert';
         el.setAttribute('role', 'status');
-        el.style.setProperty('--c', typeOf(list[0].type).color);
-        el.innerHTML = `<b>${escapeHTML(when)}</b>${list.map(line).join('')}`;
+        el.style.setProperty('--c', typeOf(notProba(firstKey)[0].type).color);
+        el.innerHTML = html;
         document.body.appendChild(el);
         requestAnimationFrame(() => el.classList.add('show'));
-        const ms = 2000 + (list.length - 1) * 1000;   // 2 s, +1 s za każde kolejne wydarzenie
+        const ms = total > 1 ? 3000 : 2000;   // pojedyncze wydarzenie 2 s, kilka – 3 s
         setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, ms);
     }
     onValue(ref(db, 'kalendarzUstawienia/pominieteProby'), snap => { skipped = snap.val() || {}; refreshViews(); });
