@@ -163,7 +163,14 @@
             .holiday-name { display: none; }
         }
         @media (prefers-reduced-motion: reduce) { .fade { transition: none; opacity: 1; transform: none; } }
-    </style>
+            .next-alert { position: fixed; top: 1.2rem; left: 50%; transform: translate(-50%, -140%); z-index: 1000; display: flex; align-items: center; gap: .6rem;
+            background: #171717; color: #eaeaea; border: 1px solid var(--c, #c9a24d); border-left-width: 5px; border-radius: 14px; padding: .8rem 1.2rem;
+            box-shadow: 0 10px 40px rgba(0,0,0,.55); font-size: 1rem; max-width: calc(100vw - 2rem); opacity: 0; transition: transform .4s ease, opacity .4s ease; }
+        .next-alert.show { transform: translate(-50%, 0); opacity: 1; }
+        .next-alert b { color: var(--c, #c9a24d); }
+        .next-alert span::first-letter { text-transform: uppercase; }
+        @media (prefers-reduced-motion: reduce) { .next-alert { transition: opacity .2s; } }
+</style>
 </head>
 <body>
 
@@ -502,7 +509,8 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     let skipped = {};         // daty, w których stała próba jest wyłączona
     let serverDateKeys = [];
     let currentDate = new Date();
-    let selectedKey = null;
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let selectedKey = ymd(new Date());   // od razu pokazujemy dzisiejszy dzień
     let isLogged = false;     // = zalogowany admin
     let editingContext = null;
     let repData = {};         // dane z repertuar.html (utwory i setlisty)
@@ -623,7 +631,35 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
         Object.keys(all).filter(isDateKey).forEach(k => events[k] = all[k]);
         serverDateKeys = Object.keys(events);
         refreshViews();
+        showNextEventAlert();
     });
+
+    // --- ALERT O NAJBLIŻSZYM WYDARZENIU (bez prób), znika po 2 s ---
+    const MONTHS_GEN = ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
+    let nextAlertShown = false;
+    function showNextEventAlert() {
+        if (nextAlertShown) return;
+        nextAlertShown = true;
+        const today = ymd(new Date());
+        const next = Object.keys(events).filter(k => k >= today).sort()
+            .flatMap(k => (events[k] || []).filter(ev => ev && ev.type !== 'proba')
+                .sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(ev => ({ k, ev })))[0];
+        if (!next) return;
+        const d = keyToDate(next.k);
+        const when = next.k === today ? 'Dziś' : `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+        const t = typeOf(next.ev.type);
+        const title = String(next.ev.title || '').replace(/<[^>]*>/g, '').trim();
+        const kind = t.label.toLowerCase();
+        const what = !title ? kind : title.toLowerCase().includes(kind) ? title : `${kind} – ${title}`;
+        const el = document.createElement('div');
+        el.className = 'next-alert';
+        el.setAttribute('role', 'status');
+        el.style.setProperty('--c', t.color);
+        el.innerHTML = `${tagHTML(next.ev.type)}<span><b>${escapeHTML(when)}</b> ${escapeHTML(what)}${next.ev.time ? `, godz. ${escapeHTML(next.ev.time)}` : ''}</span>`;
+        document.body.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 2000);
+    }
     onValue(ref(db, 'kalendarzUstawienia/pominieteProby'), snap => { skipped = snap.val() || {}; refreshViews(); });
     onValue(ref(db, 'repertuar'), snap => { repData = snap.val() || {}; renderRepPicker(); });
 
@@ -995,6 +1031,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     renderLegend();
     setFormDefaults();
     renderCalendar();
+    showEvents(selectedKey, false);
 </script>
 
 </body>
