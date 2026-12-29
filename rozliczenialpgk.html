@@ -179,6 +179,36 @@
         .priv-entries .body { flex: 1; display: flex; gap: .35rem; flex-wrap: wrap; }
         .priv-rates { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px dashed var(--line); }
         .priv-rates h3 { font-size: 1rem; margin: 0 0 .6rem; color: var(--sage); font-weight: 600; }
+        /* własny zestaw kolorów sekcji prywatnej (fiolet / błękit) – odróżnia ją od wspólnych rozliczeń z Pawłem (złoto / szałwia) */
+        .priv {
+            --gold: #b39dff; --gold-soft: rgba(179,157,255,.14); --flame: #cbbcff; --sage: #7ec8ff; --sage-soft: rgba(126,200,255,.12);
+            --panel-2: #1c1a26; --line: rgba(179,157,255,.14);
+            background: linear-gradient(180deg, #1b1826 0%, #15141c 100%);
+            border: 1px solid rgba(179,157,255,.28); border-top: 3px solid var(--gold);
+            box-shadow: 0 0 60px rgba(150,120,255,.08);
+        }
+        .priv h2 { color: var(--gold); }
+        .priv .lock { color: var(--gold); border-color: rgba(179,157,255,.5); background: rgba(179,157,255,.08); }
+        .priv input, .priv select, .priv .stepper { background: #211e2e; border-color: rgba(179,157,255,.22); }
+        .priv .stepper input { background: transparent !important; }
+        .priv .btn-primary { background: var(--gold); color: #17122b; }
+        .priv .btn-ghost:hover { border-color: var(--gold); }
+        .priv .preview { background: rgba(179,157,255,.07); border-color: rgba(179,157,255,.3); }
+        .priv .preview b { color: var(--flame); }
+        .priv .tile { background: #1f1c2b; }
+        .priv .tile.net .val { color: var(--gold); }
+        .priv .tile.jan .val { color: var(--sage); }
+        .priv .tile.gos .val { color: #f2a7cf; }
+        .priv .total-row { background: rgba(179,157,255,.07); border-color: rgba(179,157,255,.3); }
+        .priv .total-row .val { color: var(--gold); }
+        .priv .total-row.big { background: rgba(179,157,255,.15); border-color: rgba(179,157,255,.6); }
+        .priv .chip { background: #262236; border-color: rgba(179,157,255,.18); }
+        .priv .chip b { color: var(--gold); }
+        .priv .priv-entries li { border-left-color: var(--gold); }
+        .priv .rates-list li button { color: var(--gold); }
+        .priv .priv-rates h3 { color: var(--gold); }
+        .priv :focus-visible { outline-color: var(--gold); }
+        .priv input[type=date] { color-scheme: dark; }
         @media (max-width: 900px) { .priv-grid { grid-template-columns: 1fr; } }
         @media (max-width: 560px) { .tiles { grid-template-columns: 1fr 1fr; } .priv-form .counts td:first-child { min-width: 0; } }
 
@@ -467,7 +497,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
 //  (Authentication → Users: kolumna „User UID”)
 // ================================================================
 const ADMIN = { uid: '90Zrjdu14WNKn2B5rYkwMQ6UGK92', name: 'Daniel Dziuda' };
-const PAWEL = { uid: '3SLK05mHoDPrGERzOWb1sX3MQBw1',   name: 'Paweł Woźniak', login: 'pawelwozniak', email: 'paworg@interia.pl' };
+const PAWEL = { uid: '3SLK05mHoDPrGERzOWb1sX3MQBw1',   name: 'Paweł Woźniak', login: 'pawelwozniak', email: 'WKLEJ_EMAIL_PAWLA' };
 const PEOPLE = [ADMIN, PAWEL];
 
 const firebaseConfig = {
