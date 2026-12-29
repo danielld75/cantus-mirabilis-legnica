@@ -876,6 +876,7 @@ import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from
     const repLine = it => {
         const w = (repData.utwory || {})[it.workId] || it;      // aktualne dane utworu, jeśli istnieje
         const title = (w.title || '').trim(), author = (w.author || '').trim();
+        if (it.ext) return it.note ? `${title} (${String(it.note).trim()})` : title;   // pozycja spoza repertuaru
         return author ? `${title} – ${author}` : title;
     };
 
