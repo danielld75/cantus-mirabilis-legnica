@@ -158,7 +158,7 @@
 <main>
     <section class="card" id="loginCard" hidden>
         <h2 style="text-align:center">Logowanie</h2>
-        <p class="src" style="text-align:center" id="loginInfo">Strona dostępna tylko dla administratora.</p>
+        <p class="src" style="text-align:center" id="loginInfo">Zaloguj się, aby korzystać z Organista Helpdesk.</p>
         <div class="login" id="loginForm">
             <input id="email" type="email" placeholder="E-mail" autocomplete="username">
             <input id="password" type="password" placeholder="Hasło" autocomplete="current-password">
@@ -229,6 +229,8 @@ const auth = getAuth(app);
 
 // Tylko Daniel Dziuda
 const DANIEL_UID = '90Zrjdu14WNKn2B5rYkwMQ6UGK92';
+// Dodatkowe osoby z dostępem tylko do tej strony (konto zakładane w Firebase → Authentication; hasła NIE trzymamy w kodzie)
+const HELPDESK_EMAILS = ['maudio1970@gmail.com'];
 // Cloudflare Worker omijający CORS (dozwolone tylko musicamsacram.pl i brewiarz.pl)
 const PROXY = 'https://organista-proxy.daniel-dziuda.workers.dev/?url=';
 
@@ -798,13 +800,13 @@ $('date').onchange = e => e.target.value && load(e.target.value);
 // ---------- LOGOWANIE ----------
 let started = false;
 onAuthStateChanged(auth, user => {
-    const ok = !!user && user.uid === DANIEL_UID;
+    const ok = !!user && (user.uid === DANIEL_UID || HELPDESK_EMAILS.includes(String(user.email || '').toLowerCase()));
     $('app').hidden = !ok;
     $('loginCard').hidden = ok;
     $('loginForm').hidden = !!user;
     $('loginInfo').innerHTML = user && !ok
-        ? `Zalogowano jako ${esc(user.email)} – ta strona jest dostępna tylko dla Daniela Dziudy. <button class="btn small" id="logout2">Wyloguj</button>`
-        : 'Strona dostępna tylko dla administratora.';
+        ? `Zalogowano jako ${esc(user.email)} – to konto nie ma dostępu do Organista Helpdesk. <button class="btn small" id="logout2">Wyloguj</button>`
+        : 'Zaloguj się, aby korzystać z Organista Helpdesk.';
     if ($('logout2')) $('logout2').onclick = () => signOut(auth);
     if (ok) {
         $('who').textContent = `Zalogowano: ${user.email} `;
