@@ -30,6 +30,8 @@
         header svg { width: 74px; color: var(--gold); }
         header h1 { font-family: 'Playfair Display', serif; color: var(--gold); font-size: 3rem; letter-spacing: 2px; margin: .4rem 0 .3rem; }
         header p { opacity: .75; margin: 0; font-size: 1.1rem; }
+        header p.intro { max-width: 640px; margin: 1rem auto 0; font-size: .9rem; line-height: 1.55; opacity: .85; background: #151515; border: 1px solid rgba(201,162,77,.25); border-radius: 14px; padding: .8rem 1rem; }
+        header p.intro b { color: var(--gold); font-weight: 600; }
 
         main { max-width: 1000px; margin: 0 auto; padding: 1rem 1rem 4rem; display: grid; gap: 1.5rem; }
         .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 1.5rem; }
@@ -60,6 +62,14 @@
         .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: #666; }
         .chip.S .dot { background: var(--S); } .chip.A .dot { background: var(--A); } .chip.T .dot { background: var(--T); } .chip.B .dot { background: var(--B); }
         .chip button { background: none; border: none; color: var(--danger); cursor: pointer; padding: 0 .1rem; font-size: .95rem; line-height: 1; }
+        .grp-h { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; margin: .9rem 0 .45rem; }
+        .grp-h.ok { color: var(--ok); } .grp-h.no { color: var(--danger); }
+        .grp-h b { margin-left: .3rem; }
+        .chip.declined { opacity: .75; border-style: dashed; border-color: rgba(224,102,102,.35); }
+        .chip.declined .dot { background: #555 !important; }
+        .chip button.sw { color: var(--gold); }
+        .note { margin: .7rem 0 0; font-size: .82rem; color: var(--muted); line-height: 1.45; }
+        .note::before { content: 'ℹ️ '; }
         .empty { color: var(--muted); font-size: .92rem; margin: 0; }
 
         .join { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.1rem; padding-top: 1rem; border-top: 1px dashed var(--line); align-items: center; }
@@ -116,6 +126,8 @@
     </svg>
     <h1>Ankieta</h1>
     <p>Zgłoś swoją obecność na wydarzeniach chóru</p>
+    <p class="intro">Przy każdym wydarzeniu wybierz swoje imię i kliknij <b>✓ Zapisuję się</b> albo <b>✗ Nie wezmę udziału</b>.<br>
+       Odpowiedź możesz dać tylko raz. Jeśli zmienisz zdanie, daj znać Danielowi – tylko administrator może ją zmienić albo wyzerować.</p>
 </header>
 
 <main>
@@ -150,7 +162,7 @@
                 <span style="flex:1"></span>
                 <button class="btn btn-ghost" id="logoutBtn">Wyloguj</button>
             </div>
-            <p class="hint">Listę osób, ich głosy i nazwiska ustawiasz na stronie <a href="driversi.html" style="color:var(--gold)">Driversi</a>. Przy zapisanych osobach widzisz teraz × do wypisania.</p>
+            <p class="hint">Listę osób, ich głosy i nazwiska ustawiasz na stronie <a href="driversi.html" style="color:var(--gold)">Driversi</a>. Przy osobach widzisz ⇄ (zmiana odpowiedzi: będzie ↔ nie będzie) i × (wyzerowanie odpowiedzi).</p>
         </div>
     </div>
 </footer>
@@ -346,12 +358,20 @@ onAuthStateChanged(auth, user => {
 });
 
 // ---------- RENDER ----------
-function signedIds(eid) { return Object.keys(signups[eid] || {}).filter(id => members[id]).sort(byName); }
+// status: 'tak' (będzie) | 'nie' (nie weźmie udziału); starsze wpisy bez statusu = 'tak'
+const statusOf = (eid, id) => (signups[eid] || {})[id]?.status === 'nie' ? 'nie' : 'tak';
+function signedIds(eid, st = 'tak') { return Object.keys(signups[eid] || {}).filter(id => members[id] && statusOf(eid, id) === st).sort(byName); }
+
+function chip(eid, id, st) {
+    return `<span class="chip ${members[id].voice || ''} ${st === 'nie' ? 'declined' : ''}"><span class="dot"></span>${esc(nameOf(id))}${isAdmin ? `
+        <button class="sw" data-action="toggle" data-e="${eid}" data-id="${id}" title="${st === 'tak' ? 'Zmień na: nie weźmie udziału' : 'Zmień na: będzie'}">⇄</button>
+        <button data-action="unsign" data-e="${eid}" data-id="${id}" title="Wyzeruj odpowiedź">×</button>` : ''}</span>`;
+}
 
 function eventCard(eid, past) {
     const e = events[eid];
     const d = parseDate(e.date);
-    const ids = signedIds(eid);
+    const ids = signedIds(eid, 'tak'), no = signedIds(eid, 'nie');
     const counts = { S: 0, A: 0, T: 0, B: 0 };
     ids.forEach(id => { const v = members[id].voice; if (v in counts) counts[v]++; });
     const free = Object.keys(members).filter(id => !(signups[eid] || {})[id]).sort(byName);
@@ -367,19 +387,23 @@ function eventCard(eid, past) {
             </div>
         </div>
         <div class="voices">
-            <span class="vpill all">Zapisanych<b>${ids.length}</b></span>
+            <span class="vpill all">Będą<b>${ids.length}</b></span>
             ${Object.keys(counts).map(v => `<span class="vpill ${v}">${VOICES[v]}<b>${counts[v]}</b></span>`).join('')}
         </div>
-        <div class="chips">${ids.length ? ids.map(id => `
-            <span class="chip ${members[id].voice || ''}"><span class="dot"></span>${esc(nameOf(id))}${isAdmin ? `<button data-action="unsign" data-e="${eid}" data-id="${id}" title="Wypisz">×</button>` : ''}</span>`).join('')
+        <div class="grp-h ok">✓ Będą <b>${ids.length}</b></div>
+        <div class="chips">${ids.length ? ids.map(id => chip(eid, id, 'tak')).join('')
             : '<p class="empty">Nikt jeszcze się nie zapisał.</p>'}</div>
+        ${no.length ? `<div class="grp-h no">✗ Nie wezmą udziału <b>${no.length}</b></div>
+        <div class="chips">${no.map(id => chip(eid, id, 'nie')).join('')}</div>` : ''}
         ${past ? '' : `
         <div class="join">
             <select data-join-select="${eid}" aria-label="Kim jesteś?" ${free.length ? '' : 'disabled'}>
                 ${free.length ? `<option value="">— wybierz swoje imię —</option>${free.map(id => `<option value="${id}">${esc(nameOf(id))}</option>`).join('')}` : '<option value="">Wszyscy są już zapisani</option>'}
             </select>
-            <button class="btn btn-primary" data-action="join" data-e="${eid}" ${free.length ? '' : 'disabled'}>Zapisuję się</button>
-        </div>`}
+            <button class="btn btn-primary" data-action="join" data-st="tak" data-e="${eid}" ${free.length ? '' : 'disabled'}>✓ Zapisuję się</button>
+            <button class="btn btn-ghost" data-action="join" data-st="nie" data-e="${eid}" ${free.length ? '' : 'disabled'}>✗ Nie wezmę udziału</button>
+        </div>
+        <p class="note">Odpowiedzi nie można później samodzielnie zmienić. Jeśli zmienisz zdanie, napisz do Daniela – tylko administrator może zmienić odpowiedź albo ją wyzerować.</p>`}
         <div class="ev-tools">
             <a class="btn btn-ghost btn-sm" href="ankieta-raport.html?e=${encodeURIComponent(eid)}">📜 Raport wg głosów</a>
             ${isAdmin ? `<button class="btn btn-ghost btn-sm" data-action="edit" data-e="${eid}">Edytuj</button>
@@ -415,14 +439,21 @@ document.addEventListener('click', async ev => {
         const id = document.querySelector(`[data-join-select="${eid}"]`).value;
         if (!id) return toast('Wybierz swoje imię', true);
         try {
-            await set(ref(db, `ankiety/zapisy/${eid}/${id}`), { ts: Date.now() });
-            toast(`✔ ${pubLabel(id)} – zapisano na: ${events[eid].name}`);
+            const st = b.dataset.st === 'nie' ? 'nie' : 'tak';
+            if (st === 'nie' && !confirm(`${pubLabel(id)} – na pewno NIE weźmiesz udziału w: ${events[eid].name}?`)) return;
+            await set(ref(db, `ankiety/zapisy/${eid}/${id}`), { ts: Date.now(), status: st });
+            toast(st === 'tak' ? `✔ ${pubLabel(id)} – zapisano na: ${events[eid].name}` : `✔ ${pubLabel(id)} – zapisano: nie weźmie udziału`);
         } catch { toast('Nie udało się zapisać – możliwe, że ta osoba jest już zapisana', true); }
     }
     if (!isAdmin) return;
     if (action === 'unsign') {
-        if (!confirm(`Wypisać ${nameOf(b.dataset.id)} z wydarzenia „${events[eid].name}”?`)) return;
-        try { await set(ref(db, `ankiety/zapisy/${eid}/${b.dataset.id}`), null); toast('✔ Wypisano'); }
+        if (!confirm(`Wyzerować odpowiedź: ${nameOf(b.dataset.id)} („${events[eid].name}”)? Ta osoba będzie mogła odpowiedzieć od nowa.`)) return;
+        try { await set(ref(db, `ankiety/zapisy/${eid}/${b.dataset.id}`), null); toast('✔ Wyzerowano odpowiedź'); }
+        catch { toast('Brak uprawnień', true); }
+    }
+    if (action === 'toggle') {
+        const id = b.dataset.id, st = statusOf(eid, id) === 'tak' ? 'nie' : 'tak';
+        try { await set(ref(db, `ankiety/zapisy/${eid}/${id}/status`), st); toast(`✔ ${nameOf(id)}: ${st === 'tak' ? 'będzie' : 'nie weźmie udziału'}`); }
         catch { toast('Brak uprawnień', true); }
     }
     if (action === 'edit') {
