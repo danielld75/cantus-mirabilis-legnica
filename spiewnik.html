@@ -72,6 +72,11 @@
     <div class="state" id="state"><div class="spinner"></div>Wczytuję…</div>
     <div class="setup" id="setup" hidden>
         <h1>Wczytaj śpiewnik</h1>
+        <div id="driveBox" hidden>
+            <p>Śpiewnik jest na Dysku Google. Zaloguj się kontem Google, któremu udostępniono plik – pobierane są tylko strony potrzebnych pieśni.</p>
+            <button class="btn solid" id="driveBtn">🔗 Połącz z Dyskiem Google</button>
+            <p style="margin-top:1.4rem;color:var(--muted);font-size:.9rem">albo wczytaj plik z tego urządzenia:</p>
+        </div>
         <p>Wybierz plik PDF śpiewnika ks. Siedleckiego z tego urządzenia. Plik zostanie zapamiętany <b>tylko w tej przeglądarce</b> – nie trafia do internetu ani do bazy, więc wystarczy zrobić to raz na każdym urządzeniu.</p>
         <button class="btn solid" id="pickBtn">📂 Wybierz plik PDF</button>
         <input type="file" id="file" accept="application/pdf,.pdf" hidden>
@@ -81,6 +86,7 @@
     <div id="pages"></div>
 </div>
 
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 // Spis pieśni (numer, tytuł, dział, strony w pliku PDF) – sam PDF jest tylko na urządzeniu użytkownika (IndexedDB).
@@ -97,12 +103,13 @@ try { fitAll = localStorage.getItem('spiewnikFit') !== 'w'; } catch {}
 const SPS = (() => {
     const DB = 'cmSpiewnik', NAME = 'siedlecki', CHUNK = 4 * 1024 * 1024;
     const open = () => new Promise((res, rej) => {
-        const r = indexedDB.open(DB, 2);
+        const r = indexedDB.open(DB, 3);
         r.onupgradeneeded = () => {
             const db = r.result;
             if (!db.objectStoreNames.contains('pliki')) db.createObjectStore('pliki');
             if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
             if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks');
+            if (!db.objectStoreNames.contains('drive')) db.createObjectStore('drive');
         };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error || new Error('IndexedDB niedostępne'));
         r.onblocked = () => rej(new Error('Zamknij inne karty z Helpdeskiem/śpiewnikiem i spróbuj ponownie'));
@@ -155,29 +162,104 @@ const SPS = (() => {
         } catch {}
         return false;
     }
-    return { meta, read, save, migrateOld };
+    const dget = k => req('drive', 'readonly', s => s.get(k));
+    const dput = (k, v) => req('drive', 'readwrite', s => s.put(v, k));
+    return { meta, read, save, migrateOld, dget, dput };
+})();
+
+// ===== Śpiewnik z Dysku Google (plik prywatny, dostęp tylko po zalogowaniu kontem Google, któremu go udostępniono) =====
+// Uzupełnij po utworzeniu klienta OAuth w Google Cloud (projekt cantus-calendar) i wgraniu PDF na Dysk:
+const GDRIVE = {
+    clientId: 'WKLEJ_CLIENT_ID.apps.googleusercontent.com',
+    fileId: 'WKLEJ_ID_PLIKU_Z_DYSKU'
+};
+const GD = (() => {
+    const ready = () => !GDRIVE.clientId.startsWith('WKLEJ') && !GDRIVE.fileId.startsWith('WKLEJ');
+    const TK = 'cmGdToken', SZ = 'cmGdSize:' + GDRIVE.fileId, BLOCK = 1024 * 1024;
+    const token = () => { try { const t = JSON.parse(localStorage.getItem(TK)); if (t && t.exp > Date.now() + 60000) return t; } catch {} return null; };
+    function connect() {
+        return new Promise((res, rej) => {
+            if (!window.google?.accounts?.oauth2) return rej(new Error('Nie wczytano logowania Google – odśwież stronę'));
+            const tc = google.accounts.oauth2.initTokenClient({
+                client_id: GDRIVE.clientId,
+                scope: 'https://www.googleapis.com/auth/drive.readonly',
+                callback: r => {
+                    if (r.error) return rej(new Error(r.error_description || r.error));
+                    try { localStorage.setItem(TK, JSON.stringify({ token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 })); } catch {}
+                    res(r.access_token);
+                },
+                error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Zamknięto okno logowania' : (e?.message || e?.type || 'Błąd logowania Google')))
+            });
+            tc.requestAccessToken({ prompt: '' });
+        });
+    }
+    const disconnect = () => { const t = token(); try { localStorage.removeItem(TK); } catch {} if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t.token, () => {}); };
+    const authErr = () => Object.assign(new Error('Połącz się z Dyskiem Google'), { auth: true });
+    async function api(url, headers = {}) {
+        const t = token(); if (!t) throw authErr();
+        const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t.token, ...headers } });
+        if (r.status === 401) { try { localStorage.removeItem(TK); } catch {} throw authErr(); }
+        if (r.status === 403 || r.status === 404) throw new Error('Brak dostępu do pliku na Dysku – sprawdź, czy jest udostępniony temu kontu Google');
+        if (!r.ok) throw new Error('Dysk Google: błąd ' + r.status);
+        return r;
+    }
+    async function size() {
+        const c = Number(localStorage.getItem(SZ) || 0); if (c) return c;
+        const j = await (await api(`https://www.googleapis.com/drive/v3/files/${GDRIVE.fileId}?fields=size,name&supportsAllDrives=true`)).json();
+        const n = Number(j.size); try { localStorage.setItem(SZ, String(n)); } catch {}
+        return n;
+    }
+    const mem = new Map();
+    async function block(i, total) {
+        if (mem.has(i)) return mem.get(i);
+        const key = GDRIVE.fileId + ':' + i;
+        let buf = null; try { buf = await SPS.dget(key); } catch {}
+        if (!buf) {
+            const from = i * BLOCK, to = Math.min(total, from + BLOCK) - 1;
+            buf = await (await api(`https://www.googleapis.com/drive/v3/files/${GDRIVE.fileId}?alt=media&supportsAllDrives=true`, { Range: `bytes=${from}-${to}` })).arrayBuffer();
+            try { await SPS.dput(key, buf); } catch {}   // zostaje w pamięci przeglądarki – następnym razem bez internetu
+        }
+        const u8 = new Uint8Array(buf); mem.set(i, u8); if (mem.size > 24) mem.delete(mem.keys().next().value);
+        return u8;
+    }
+    async function read(begin, end, total) {
+        const out = new Uint8Array(end - begin);
+        const first = Math.floor(begin / BLOCK), last = Math.floor((end - 1) / BLOCK);
+        const blocks = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) => block(first + k, total)));
+        blocks.forEach((c, k) => { const bs = (first + k) * BLOCK, from = Math.max(begin, bs), to = Math.min(end, bs + c.length); out.set(c.subarray(from - bs, to - bs), from - begin); });
+        return out;
+    }
+    return { ready, token, connect, disconnect, size, read };
 })();
 
 // pdf.js czyta z magazynu tylko potrzebne fragmenty (bez wczytywania 160 MB do pamięci)
-async function openPdf() {
+let source = null;   // 'drive' | 'local'
+async function openPdf(src) {
+    source = src;
     $('state').hidden = false; $('setup').hidden = true;
-    $('state').innerHTML = '<div class="spinner"></div>Otwieram śpiewnik…';
-    const m = await SPS.meta();
-    const transport = new pdfjsLib.PDFDataRangeTransport(m.size, null);
+    $('state').innerHTML = `<div class="spinner"></div>Otwieram śpiewnik${src === 'drive' ? ' z Dysku Google' : ''}…`;
+    const size = src === 'drive' ? await GD.size() : (await SPS.meta()).size;
+    const transport = new pdfjsLib.PDFDataRangeTransport(size, null);
     transport.requestDataRange = (begin, end) => {
-        SPS.read(begin, end).then(data => transport.onDataRange(begin, data))
-            .catch(err => showSetup('Błąd odczytu pliku: ' + (err.message || err)));
+        (src === 'drive' ? GD.read(begin, end, size) : SPS.read(begin, end))
+            .then(data => transport.onDataRange(begin, data))
+            .catch(err => showSetup(err.auth ? 'Połączenie z Dyskiem Google wygasło – połącz ponownie.' : 'Błąd odczytu: ' + (err.message || err)));
     };
-    pdf = await pdfjsLib.getDocument({ range: transport, length: m.size, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true }).promise;
+    pdf = await pdfjsLib.getDocument({ range: transport, length: size, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true }).promise;
     $('state').hidden = true;
     route();
 }
 
 function showSetup(msg) {
-    $('state').hidden = true; $('setup').hidden = false;
+    $('state').hidden = true; $('setup').hidden = false; $('pages').replaceChildren();
+    $('driveBox').hidden = !GD.ready();
     if (msg) $('setupInfo').textContent = msg;
 }
 $('pickBtn').onclick = () => $('file').click();
+$('driveBtn').onclick = async () => {
+    try { await GD.connect(); await openPdf('drive'); }
+    catch (err) { showSetup(err.message || String(err)); }
+};
 $('file').onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -186,7 +268,7 @@ $('file').onchange = async e => {
     $('setupInfo').textContent = 'Zapisuję plik w przeglądarce…';
     try {
         await SPS.save(f, x => { bar.style.width = Math.round(x * 100) + '%'; $('setupInfo').textContent = `Zapisuję plik w przeglądarce… ${Math.round(x * 100)}%`; });
-        await openPdf();
+        await openPdf('local');
     } catch (err) { showSetup('Nie udało się zapisać/otworzyć pliku: ' + (err.message || err)); }
     e.target.value = '';
 };
@@ -325,9 +407,12 @@ function route() {
         songs.forEach((s, i) => byKey[keyNorm(s.k)] = i);
     } catch (e) { $('state').innerHTML = 'Nie udało się wczytać spisu pieśni.'; return; }
     try {
+        if (GD.ready() && (GD.token() || localStorage.getItem('cmGdSize:' + GDRIVE.fileId))) {
+            try { return await openPdf('drive'); } catch (e) { if (!(await SPS.meta())) return showSetup(e.auth ? '' : (e.message || String(e))); }
+        }
         await SPS.migrateOld();
-        if (await SPS.meta()) await openPdf(); else showSetup();
-    } catch (e) { showSetup('Nie udało się otworzyć zapamiętanego pliku (' + (e.message || e) + ') – wybierz go ponownie.'); }
+        if (await SPS.meta()) await openPdf('local'); else showSetup();
+    } catch (e) { showSetup('Nie udało się otworzyć śpiewnika (' + (e.message || e) + ').'); }
 })();
 </script>
 </body>
