@@ -589,26 +589,79 @@ function spLink(r, heads) {
     const href = /^\d/.test(v) ? `spiewnik.html?nr=${encodeURIComponent(v.replace(/\s+/g, ''))}` : `spiewnik.html?q=${encodeURIComponent(stripExtras(r.title).trim())}`;
     return `<a class="sp-btn" href="${href}" target="_blank" rel="noopener" title="Pokaż w śpiewniku ks. Siedleckiego${/^\d/.test(v) ? ' (nr ' + esc(v) + ')' : ''}">📖</a>`;
 }
-// Plik PDF jest trzymany tylko w tej przeglądarce (IndexedDB) – ta sama baza, z której korzysta spiewnik.html
-const SP_DB = 'cmSpiewnik', SP_STORE = 'pliki', SP_KEY = 'siedlecki';
-function spIdb() {
-    return new Promise((res, rej) => {
-        const r = indexedDB.open(SP_DB, 1);
-        r.onupgradeneeded = () => r.result.createObjectStore(SP_STORE);
-        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+// ===== Magazyn śpiewnika w przeglądarce (IndexedDB, w kawałkach po 4 MB – działa też na iPadzie) =====
+const SPS = (() => {
+    const DB = 'cmSpiewnik', NAME = 'siedlecki', CHUNK = 4 * 1024 * 1024;
+    const open = () => new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 2);
+        r.onupgradeneeded = () => {
+            const db = r.result;
+            if (!db.objectStoreNames.contains('pliki')) db.createObjectStore('pliki');
+            if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+            if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks');
+        };
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error || new Error('IndexedDB niedostępne'));
+        r.onblocked = () => rej(new Error('Zamknij inne karty z Helpdeskiem/śpiewnikiem i spróbuj ponownie'));
     });
-}
-async function spHasPdf() {
-    const db = await spIdb();
-    return new Promise(res => { const t = db.transaction(SP_STORE).objectStore(SP_STORE).get(SP_KEY); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); });
-}
+    let dbp = null;
+    const db = () => (dbp ||= open());
+    const req = (store, mode, fn) => db().then(d => new Promise((res, rej) => {
+        const t = d.transaction(store, mode); const r = fn(t.objectStore(store));
+        t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Przerwano zapis (brak miejsca?)'));
+    }));
+    const meta = () => req('meta', 'readonly', s => s.get(NAME)).then(m => m || null);
+    const cache = new Map();
+    async function chunk(i) {
+        if (cache.has(i)) return cache.get(i);
+        const buf = await req('chunks', 'readonly', s => s.get(NAME + ':' + i));
+        if (!buf) throw new Error('Brak fragmentu pliku nr ' + i + ' – wczytaj śpiewnik ponownie');
+        const u8 = new Uint8Array(buf);
+        cache.set(i, u8); if (cache.size > 12) cache.delete(cache.keys().next().value);
+        return u8;
+    }
+    async function read(begin, end) {
+        const m = await meta(), out = new Uint8Array(end - begin);
+        for (let i = Math.floor(begin / m.chunk); i * m.chunk < end; i++) {
+            const c = await chunk(i), cs = i * m.chunk;
+            const from = Math.max(begin, cs), to = Math.min(end, cs + c.length);
+            out.set(c.subarray(from - cs, to - cs), from - begin);
+        }
+        return out;
+    }
+    // zapis pliku (File / Blob) w kawałkach; onProgress(0..1)
+    async function save(file, onProgress) {
+        if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
+        await req('meta', 'readwrite', s => s.delete(NAME));
+        await req('chunks', 'readwrite', s => s.clear());
+        const n = Math.ceil(file.size / CHUNK);
+        for (let i = 0; i < n; i++) {
+            const buf = await file.slice(i * CHUNK, Math.min(file.size, (i + 1) * CHUNK)).arrayBuffer();
+            await req('chunks', 'readwrite', s => s.put(buf, NAME + ':' + i));
+            onProgress?.((i + 1) / n);
+        }
+        await req('meta', 'readwrite', s => s.put({ size: file.size, chunk: CHUNK, n, name: file.name || '', savedAt: Date.now() }, NAME));
+        try { await req('pliki', 'readwrite', s => s.delete(NAME)); } catch {}
+        cache.clear();
+    }
+    // stara wersja trzymała cały plik w 'pliki' – przenosimy go do kawałków
+    async function migrateOld() {
+        try {
+            const old = await req('pliki', 'readonly', s => s.get(NAME));
+            if (old && !(await meta())) { await save(old); return true; }
+        } catch {}
+        return false;
+    }
+    return { meta, read, save, migrateOld };
+})();
+
 async function spCheck() {
     const box = $('spStatus');
     try {
-        const f = await spHasPdf();
-        if (f) {
+        await SPS.migrateOld();
+        const m = await SPS.meta();
+        if (m) {
             box.className = 'sp-status ok';
-            box.innerHTML = `✔ Śpiewnik jest wczytany na tym urządzeniu (${Math.round((f.size || 0) / 1048576)} MB). <button class="btn small" id="spPick">Zmień plik</button>`;
+            box.innerHTML = `✔ Śpiewnik jest wczytany na tym urządzeniu (${Math.round(m.size / 1048576)} MB). <button class="btn small" id="spPick">Zmień plik</button>`;
         } else {
             box.className = 'sp-status missing';
             box.innerHTML = `Na tym urządzeniu nie ma jeszcze pliku śpiewnika. Wybierz PDF śpiewnika ks. Siedleckiego (raz na każdym urządzeniu – zostaje tylko w tej przeglądarce).<br><button class="btn small solid" id="spPick">📂 Wczytaj PDF śpiewnika</button>`;
@@ -616,19 +669,21 @@ async function spCheck() {
         $('spPick').onclick = () => $('spFile').click();
     } catch (e) {
         box.className = 'sp-status missing';
-        box.textContent = 'Ta przeglądarka nie pozwala zapamiętać pliku (np. tryb prywatny). Otwórz Helpdesk w zwykłym oknie.';
+        box.textContent = 'Ta przeglądarka nie pozwala zapamiętać pliku (' + (e.message || e) + '). Otwórz Helpdesk w zwykłym oknie (nie prywatnym).';
     }
 }
 $('spFile').onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
-    $('spStatus').className = 'sp-status'; $('spStatus').textContent = 'Zapisuję plik w przeglądarce… (przy ok. 160 MB może to chwilę potrwać)';
+    const box = $('spStatus');
+    box.className = 'sp-status';
     try {
-        const db = await spIdb();
-        await new Promise((res, rej) => { const t = db.transaction(SP_STORE, 'readwrite'); t.objectStore(SP_STORE).put(f, SP_KEY); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+        await SPS.save(f, x => { box.textContent = `Zapisuję śpiewnik w przeglądarce… ${Math.round(x * 100)}%`; });
         toast('✔ Śpiewnik wczytany');
     } catch (err) {
         toast('Nie udało się zapisać pliku: ' + (err?.message || err));
+        box.className = 'sp-status missing'; box.textContent = 'Błąd zapisu: ' + (err?.message || err);
+        e.target.value = ''; return;
     }
     e.target.value = '';
     spCheck();
