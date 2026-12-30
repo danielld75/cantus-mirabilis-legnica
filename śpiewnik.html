@@ -93,29 +93,82 @@ const keyNorm = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
 let songs = [], byKey = {}, pdf = null, current = -1, fitAll = true;
 try { fitAll = localStorage.getItem('spiewnikFit') !== 'w'; } catch {}
 
-// ---------- IndexedDB ----------
-const DB = 'cmSpiewnik', STORE = 'pliki', KEY = 'siedlecki';
-function idb() {
-    return new Promise((res, rej) => {
-        const r = indexedDB.open(DB, 1);
-        r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+// ===== Magazyn śpiewnika w przeglądarce (IndexedDB, w kawałkach po 4 MB – działa też na iPadzie) =====
+const SPS = (() => {
+    const DB = 'cmSpiewnik', NAME = 'siedlecki', CHUNK = 4 * 1024 * 1024;
+    const open = () => new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 2);
+        r.onupgradeneeded = () => {
+            const db = r.result;
+            if (!db.objectStoreNames.contains('pliki')) db.createObjectStore('pliki');
+            if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+            if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks');
+        };
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error || new Error('IndexedDB niedostępne'));
+        r.onblocked = () => rej(new Error('Zamknij inne karty z Helpdeskiem/śpiewnikiem i spróbuj ponownie'));
     });
-}
-async function idbGet() {
-    const db = await idb();
-    return new Promise((res, rej) => { const t = db.transaction(STORE).objectStore(STORE).get(KEY); t.onsuccess = () => res(t.result || null); t.onerror = () => rej(t.error); });
-}
-async function idbPut(blob) {
-    const db = await idb();
-    return new Promise((res, rej) => { const t = db.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(blob, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); });
-}
+    let dbp = null;
+    const db = () => (dbp ||= open());
+    const req = (store, mode, fn) => db().then(d => new Promise((res, rej) => {
+        const t = d.transaction(store, mode); const r = fn(t.objectStore(store));
+        t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Przerwano zapis (brak miejsca?)'));
+    }));
+    const meta = () => req('meta', 'readonly', s => s.get(NAME)).then(m => m || null);
+    const cache = new Map();
+    async function chunk(i) {
+        if (cache.has(i)) return cache.get(i);
+        const buf = await req('chunks', 'readonly', s => s.get(NAME + ':' + i));
+        if (!buf) throw new Error('Brak fragmentu pliku nr ' + i + ' – wczytaj śpiewnik ponownie');
+        const u8 = new Uint8Array(buf);
+        cache.set(i, u8); if (cache.size > 12) cache.delete(cache.keys().next().value);
+        return u8;
+    }
+    async function read(begin, end) {
+        const m = await meta(), out = new Uint8Array(end - begin);
+        for (let i = Math.floor(begin / m.chunk); i * m.chunk < end; i++) {
+            const c = await chunk(i), cs = i * m.chunk;
+            const from = Math.max(begin, cs), to = Math.min(end, cs + c.length);
+            out.set(c.subarray(from - cs, to - cs), from - begin);
+        }
+        return out;
+    }
+    // zapis pliku (File / Blob) w kawałkach; onProgress(0..1)
+    async function save(file, onProgress) {
+        if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
+        await req('meta', 'readwrite', s => s.delete(NAME));
+        await req('chunks', 'readwrite', s => s.clear());
+        const n = Math.ceil(file.size / CHUNK);
+        for (let i = 0; i < n; i++) {
+            const buf = await file.slice(i * CHUNK, Math.min(file.size, (i + 1) * CHUNK)).arrayBuffer();
+            await req('chunks', 'readwrite', s => s.put(buf, NAME + ':' + i));
+            onProgress?.((i + 1) / n);
+        }
+        await req('meta', 'readwrite', s => s.put({ size: file.size, chunk: CHUNK, n, name: file.name || '', savedAt: Date.now() }, NAME));
+        try { await req('pliki', 'readwrite', s => s.delete(NAME)); } catch {}
+        cache.clear();
+    }
+    // stara wersja trzymała cały plik w 'pliki' – przenosimy go do kawałków
+    async function migrateOld() {
+        try {
+            const old = await req('pliki', 'readonly', s => s.get(NAME));
+            if (old && !(await meta())) { await save(old); return true; }
+        } catch {}
+        return false;
+    }
+    return { meta, read, save, migrateOld };
+})();
 
-async function openPdf(blob) {
+// pdf.js czyta z magazynu tylko potrzebne fragmenty (bez wczytywania 160 MB do pamięci)
+async function openPdf() {
     $('state').hidden = false; $('setup').hidden = true;
     $('state').innerHTML = '<div class="spinner"></div>Otwieram śpiewnik…';
-    const data = new Uint8Array(await blob.arrayBuffer());
-    pdf = await pdfjsLib.getDocument({ data, disableAutoFetch: true }).promise;
+    const m = await SPS.meta();
+    const transport = new pdfjsLib.PDFDataRangeTransport(m.size, null);
+    transport.requestDataRange = (begin, end) => {
+        SPS.read(begin, end).then(data => transport.onDataRange(begin, data))
+            .catch(err => showSetup('Błąd odczytu pliku: ' + (err.message || err)));
+    };
+    pdf = await pdfjsLib.getDocument({ range: transport, length: m.size, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true }).promise;
     $('state').hidden = true;
     route();
 }
@@ -128,12 +181,14 @@ $('pickBtn').onclick = () => $('file').click();
 $('file').onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
+    const bar = $('prog').firstElementChild;
+    $('prog').hidden = false; bar.style.width = '0';
+    $('setupInfo').textContent = 'Zapisuję plik w przeglądarce…';
     try {
-        $('prog').hidden = false; $('prog').firstElementChild.style.width = '40%';
-        try { await idbPut(f); } catch (err) { console.warn('Nie zapisano w przeglądarce', err); }
-        $('prog').firstElementChild.style.width = '100%';
-        await openPdf(f);
-    } catch (err) { showSetup('Nie udało się otworzyć pliku: ' + (err.message || err)); }
+        await SPS.save(f, x => { bar.style.width = Math.round(x * 100) + '%'; $('setupInfo').textContent = `Zapisuję plik w przeglądarce… ${Math.round(x * 100)}%`; });
+        await openPdf();
+    } catch (err) { showSetup('Nie udało się zapisać/otworzyć pliku: ' + (err.message || err)); }
+    e.target.value = '';
 };
 
 // ---------- WYSZUKIWANIE ----------
@@ -270,9 +325,9 @@ function route() {
         songs.forEach((s, i) => byKey[keyNorm(s.k)] = i);
     } catch (e) { $('state').innerHTML = 'Nie udało się wczytać spisu pieśni.'; return; }
     try {
-        const blob = await idbGet();
-        if (blob) await openPdf(blob); else showSetup();
-    } catch (e) { showSetup('Nie udało się odczytać zapamiętanego pliku – wybierz go ponownie.'); }
+        await SPS.migrateOld();
+        if (await SPS.meta()) await openPdf(); else showSetup();
+    } catch (e) { showSetup('Nie udało się otworzyć zapamiętanego pliku (' + (e.message || e) + ') – wybierz go ponownie.'); }
 })();
 </script>
 </body>
