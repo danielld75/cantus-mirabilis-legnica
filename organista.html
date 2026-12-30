@@ -208,6 +208,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
@@ -595,12 +596,13 @@ function spLink(r, heads) {
 const SPS = (() => {
     const DB = 'cmSpiewnik', NAME = 'siedlecki', CHUNK = 4 * 1024 * 1024;
     const open = () => new Promise((res, rej) => {
-        const r = indexedDB.open(DB, 2);
+        const r = indexedDB.open(DB, 3);
         r.onupgradeneeded = () => {
             const db = r.result;
             if (!db.objectStoreNames.contains('pliki')) db.createObjectStore('pliki');
             if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
             if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks');
+            if (!db.objectStoreNames.contains('drive')) db.createObjectStore('drive');
         };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error || new Error('IndexedDB niedostępne'));
         r.onblocked = () => rej(new Error('Zamknij inne karty z Helpdeskiem/śpiewnikiem i spróbuj ponownie'));
@@ -653,11 +655,92 @@ const SPS = (() => {
         } catch {}
         return false;
     }
-    return { meta, read, save, migrateOld };
+    const dget = k => req('drive', 'readonly', s => s.get(k));
+    const dput = (k, v) => req('drive', 'readwrite', s => s.put(v, k));
+    return { meta, read, save, migrateOld, dget, dput };
+})();
+
+// ===== Śpiewnik z Dysku Google (plik prywatny, dostęp tylko po zalogowaniu kontem Google, któremu go udostępniono) =====
+// Uzupełnij po utworzeniu klienta OAuth w Google Cloud (projekt cantus-calendar) i wgraniu PDF na Dysk:
+const GDRIVE = {
+    clientId: 'WKLEJ_CLIENT_ID.apps.googleusercontent.com',
+    fileId: 'WKLEJ_ID_PLIKU_Z_DYSKU'
+};
+const GD = (() => {
+    const ready = () => !GDRIVE.clientId.startsWith('WKLEJ') && !GDRIVE.fileId.startsWith('WKLEJ');
+    const TK = 'cmGdToken', SZ = 'cmGdSize:' + GDRIVE.fileId, BLOCK = 1024 * 1024;
+    const token = () => { try { const t = JSON.parse(localStorage.getItem(TK)); if (t && t.exp > Date.now() + 60000) return t; } catch {} return null; };
+    function connect() {
+        return new Promise((res, rej) => {
+            if (!window.google?.accounts?.oauth2) return rej(new Error('Nie wczytano logowania Google – odśwież stronę'));
+            const tc = google.accounts.oauth2.initTokenClient({
+                client_id: GDRIVE.clientId,
+                scope: 'https://www.googleapis.com/auth/drive.readonly',
+                callback: r => {
+                    if (r.error) return rej(new Error(r.error_description || r.error));
+                    try { localStorage.setItem(TK, JSON.stringify({ token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 })); } catch {}
+                    res(r.access_token);
+                },
+                error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Zamknięto okno logowania' : (e?.message || e?.type || 'Błąd logowania Google')))
+            });
+            tc.requestAccessToken({ prompt: '' });
+        });
+    }
+    const disconnect = () => { const t = token(); try { localStorage.removeItem(TK); } catch {} if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t.token, () => {}); };
+    const authErr = () => Object.assign(new Error('Połącz się z Dyskiem Google'), { auth: true });
+    async function api(url, headers = {}) {
+        const t = token(); if (!t) throw authErr();
+        const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t.token, ...headers } });
+        if (r.status === 401) { try { localStorage.removeItem(TK); } catch {} throw authErr(); }
+        if (r.status === 403 || r.status === 404) throw new Error('Brak dostępu do pliku na Dysku – sprawdź, czy jest udostępniony temu kontu Google');
+        if (!r.ok) throw new Error('Dysk Google: błąd ' + r.status);
+        return r;
+    }
+    async function size() {
+        const c = Number(localStorage.getItem(SZ) || 0); if (c) return c;
+        const j = await (await api(`https://www.googleapis.com/drive/v3/files/${GDRIVE.fileId}?fields=size,name&supportsAllDrives=true`)).json();
+        const n = Number(j.size); try { localStorage.setItem(SZ, String(n)); } catch {}
+        return n;
+    }
+    const mem = new Map();
+    async function block(i, total) {
+        if (mem.has(i)) return mem.get(i);
+        const key = GDRIVE.fileId + ':' + i;
+        let buf = null; try { buf = await SPS.dget(key); } catch {}
+        if (!buf) {
+            const from = i * BLOCK, to = Math.min(total, from + BLOCK) - 1;
+            buf = await (await api(`https://www.googleapis.com/drive/v3/files/${GDRIVE.fileId}?alt=media&supportsAllDrives=true`, { Range: `bytes=${from}-${to}` })).arrayBuffer();
+            try { await SPS.dput(key, buf); } catch {}   // zostaje w pamięci przeglądarki – następnym razem bez internetu
+        }
+        const u8 = new Uint8Array(buf); mem.set(i, u8); if (mem.size > 24) mem.delete(mem.keys().next().value);
+        return u8;
+    }
+    async function read(begin, end, total) {
+        const out = new Uint8Array(end - begin);
+        const first = Math.floor(begin / BLOCK), last = Math.floor((end - 1) / BLOCK);
+        const blocks = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) => block(first + k, total)));
+        blocks.forEach((c, k) => { const bs = (first + k) * BLOCK, from = Math.max(begin, bs), to = Math.min(end, bs + c.length); out.set(c.subarray(from - bs, to - bs), from - begin); });
+        return out;
+    }
+    return { ready, token, connect, disconnect, size, read };
 })();
 
 async function spCheck() {
     const box = $('spStatus');
+    if (GD.ready()) {
+        const t = GD.token();
+        if (t) {
+            box.className = 'sp-status ok';
+            box.innerHTML = `✔ Połączono z Dyskiem Google (do ${new Date(t.exp).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}). <button class="btn small" id="gdOff">Rozłącz</button>`;
+            $('gdOff').onclick = () => { GD.disconnect(); spCheck(); };
+        } else {
+            box.className = 'sp-status';
+            box.innerHTML = `Śpiewnik jest na Dysku Google. <button class="btn small solid" id="gdOn">🔗 Połącz z Dyskiem Google</button>
+                <div style="margin-top:.4rem;font-size:.8rem;color:var(--muted)">Połączenie wystarcza na ok. godzinę; raz obejrzane pieśni otwierają się też bez internetu.</div>`;
+            $('gdOn').onclick = async () => { try { await GD.connect(); toast('✔ Połączono z Dyskiem Google'); } catch (e) { toast(e.message || String(e)); } spCheck(); };
+        }
+        return;
+    }
     try {
         await SPS.migrateOld();
         const m = await SPS.meta();
