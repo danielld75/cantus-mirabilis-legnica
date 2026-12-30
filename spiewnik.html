@@ -26,6 +26,10 @@
         .title small { display: block; color: var(--muted); font-size: .75rem; margin-top: .1rem; }
 
         .search { position: relative; flex: 0 1 300px; min-width: 200px; }
+        .qx { position: absolute; right: .3rem; top: 50%; transform: translateY(-50%); width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: var(--text); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+        .qx:hover { background: var(--gold-soft); color: var(--gold); }
+        .title .aux { display: inline-block; margin-left: .5rem; font-family: 'Inter', sans-serif; font-size: .78rem; font-weight: 600; padding: .12rem .55rem; border-radius: 8px; vertical-align: middle; background: rgba(127,209,127,.12); color: #7fd17f; border: 1px solid rgba(127,209,127,.35); }
+        .search input { padding-right: 2.4rem !important; }
         .search input { width: 100%; background: #222; color: var(--text); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: .45rem .75rem; }
         .results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 60vh; overflow: auto; background: #1b1b1b; border: 1px solid rgba(201,162,77,.35); border-radius: 12px; margin: 0; padding: .3rem; list-style: none; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
         .results li button { all: unset; display: flex; gap: .6rem; width: 100%; box-sizing: border-box; padding: .5rem .6rem; border-radius: 8px; cursor: pointer; font-size: .92rem; }
@@ -62,7 +66,8 @@
     <div class="title" id="title"><span class="t">Śpiewnik ks. Siedleckiego</span><small>wpisz min. 3 litery tytułu albo numer</small></div>
     <button class="btn" id="nextBtn" title="Następna pieśń (→)">▶</button>
     <div class="search">
-        <input id="q" type="search" placeholder="Szukaj: tytuł lub numer…" autocomplete="off" aria-label="Szukaj pieśni">
+        <input id="q" type="text" placeholder="Szukaj: tytuł lub numer…" autocomplete="off" aria-label="Szukaj pieśni">
+        <button type="button" class="qx" id="qx" aria-label="Wyczyść" hidden>×</button>
         <ul class="results" id="results" hidden></ul>
     </div>
     <button class="btn" id="fitBtn" title="Dopasowanie: cała pieśń na ekranie / do szerokości">⤢</button>
@@ -297,7 +302,8 @@ function renderResults() {
         : `<li class="empty">Nic nie znalazłem dla „${esc($('q').value.trim())}”.</li>`;
     ul.hidden = false;
 }
-$('q').addEventListener('input', renderResults);
+$('q').addEventListener('input', () => { $('qx').hidden = !$('q').value; renderResults(); });
+$('qx').onclick = () => { $('q').value = ''; $('qx').hidden = true; $('results').hidden = true; $('q').focus(); };
 $('q').addEventListener('focus', renderResults);
 $('q').addEventListener('keydown', e => {
     const btns = [...$('results').querySelectorAll('button')];
@@ -311,22 +317,46 @@ $('q').addEventListener('keydown', e => {
 });
 $('results').addEventListener('click', e => {
     const b = e.target.closest('button[data-i]'); if (!b) return;
-    $('results').hidden = true; $('q').value = ''; $('q').blur();
+    $('results').hidden = true; $('q').value = ''; $('qx').hidden = true; $('q').blur();
     go(Number(b.dataset.i));
 });
 document.addEventListener('click', e => { if (!e.target.closest('.search')) $('results').hidden = true; });
 
 // ---------- WYŚWIETLANIE ----------
+function setTitle(i) {
+    const s = songs[i];
+    $('title').innerHTML = `<span class="nr">${esc(s.k)}</span><span class="t">${esc(s.t)}</span>${auxHtml(s)}<small>${esc(s.s)} · str. ${s.p - 36}${s.e > s.p ? '–' + (s.e - 36) : ''}</small>`;
+}
 function go(i, push = true) {
     if (i < 0 || i >= songs.length) return;
     current = i;
     const s = songs[i];
     if (push) history.replaceState(null, '', `?nr=${encodeURIComponent(s.k)}`);
     document.title = `${s.k}. ${s.t} – Śpiewnik ks. Siedleckiego`;
-    $('title').innerHTML = `<span class="nr">${esc(s.k)}</span><span class="t">${esc(s.t)}</span><small>${esc(s.s)} · str. ${s.p - 36}${s.e > s.p ? '–' + (s.e - 36) : ''}</small>`;
+    setTitle(i);
     $('prevBtn').disabled = i === 0; $('nextBtn').disabled = i === songs.length - 1;
     render();
 }
+
+// --- numer z naszej bazy pieśni (Auxilium) – dane z Firebase (piesni), dopasowanie bez wielkości liter, interpunkcji i polskich znaków ---
+let auxIndex = [];
+const stripExtras = t => String(t).replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+function auxFind(title) {
+    const c = norm(stripExtras(title)); if (c.length < 3) return [];
+    let f = auxIndex.filter(x => x.n === c || x.n2 === c);
+    if (!f.length && c.length >= 8) f = auxIndex.filter(x => x.n2.length >= 8 && (x.n2.startsWith(c) || c.startsWith(x.n2)));
+    return f.filter(x => String(x.s.number ?? '').trim()).map(x => x.s);
+}
+function auxHtml(s) {
+    const f = auxFind(s.t);
+    if (!f.length) return '';
+    const nums = [...new Set(f.map(x => String(x.number).trim()))];
+    return `<span class="aux" title="Numer w bazie pieśni (Auxilium)">Auxilium: ${esc(nums.join(', '))}</span>`;
+}
+window.addEventListener('cm-piesni', e => {
+    auxIndex = Object.values(e.detail || {}).filter(x => x && x.title).map(x => ({ s: x, n: norm(x.title), n2: norm(stripExtras(x.title)) }));
+    if (current >= 0) setTitle(current);
+});
 
 let renderToken = 0;
 async function render() {
@@ -414,6 +444,18 @@ function route() {
         if (await SPS.meta()) await openPdf('local'); else showSetup();
     } catch (e) { showSetup('Nie udało się otworzyć śpiewnika (' + (e.message || e) + ').'); }
 })();
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+const app = initializeApp({
+    apiKey: "AIzaSyArjPTjW2VSW5F1jS5WtbyvQpjJDraJh1U",
+    authDomain: "cantus-calendar.firebaseapp.com",
+    databaseURL: "https://cantus-calendar-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "cantus-calendar",
+    appId: "1:241605051345:web:d3a2fb69447798456296f0"
+});
+onValue(ref(getDatabase(app), 'piesni'), snap => window.dispatchEvent(new CustomEvent('cm-piesni', { detail: snap.val() || {} })));
 </script>
 </body>
 </html>
