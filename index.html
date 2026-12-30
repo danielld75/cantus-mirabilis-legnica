@@ -416,7 +416,7 @@
         if (!kal.length && !rep.length && !ank.length) return '';
         const uniq = arr => [...new Set(arr.map(x => '• ' + x.text))];
         const out = ['🎵 *Cześć, Cantusy!* 👋', ''];
-        if (ank.length) out.push(`🗳️ *${ank.length > 1 ? 'Nowe ankiety' : 'Nowa ankieta'}:*`, ...uniq(ank), `Zapisz się: ${LINKS.ank}`, '');
+        if (ank.length) out.push(`🗳️ *${ank.every(x => x.isNew) ? (ank.length > 1 ? 'Nowe ankiety' : 'Nowa ankieta') : 'Ankiety'}:*`, ...uniq(ank), `Ankiety: ${LINKS.ank}`, '');
         if (kal.length) out.push('📅 *Zmiany w kalendarzu:*', ...uniq(kal), `Kalendarz: ${LINKS.kal}`, `Terminarz: ${SITE}terminarz.html`, '');
         if (rep.length) out.push('🎼 *Zmiany w repertuarze:*', ...uniq(rep), `Repertuar: ${LINKS.rep}`, '');
         out.push('Do zobaczenia na próbie / koncercie! 🎶');
@@ -449,6 +449,8 @@
         save(q); edited = false; render();
     };
     window.waSetAdmin = v => { admin = !!v; render(); };
+    // usuwa wpis z listy (np. nowa ankieta usunięta, zanim powiadomienie poszło); zwraca usunięty wpis
+    window.waRemove = key => { const q = load(); const i = q.findIndex(x => x.key === key); if (i < 0) return null; const [x] = q.splice(i, 1); save(q); edited = false; render(); return x; };
     window.addEventListener('storage', e => { if (e.key === KEY) { edited = false; refreshText(); render(); } });
 
     $('waFab').onclick = () => { edited = false; refreshText(); $('waDlg').classList.remove('asking'); $('waDlg').showModal(); };
