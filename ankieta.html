@@ -229,7 +229,7 @@
         if (!kal.length && !rep.length && !ank.length) return '';
         const uniq = arr => [...new Set(arr.map(x => '• ' + x.text))];
         const out = ['🎵 *Cześć, Cantusy!* 👋', ''];
-        if (ank.length) out.push(`🗳️ *${ank.length > 1 ? 'Nowe ankiety' : 'Nowa ankieta'}:*`, ...uniq(ank), `Zapisz się: ${LINKS.ank}`, '');
+        if (ank.length) out.push(`🗳️ *${ank.every(x => x.isNew) ? (ank.length > 1 ? 'Nowe ankiety' : 'Nowa ankieta') : 'Ankiety'}:*`, ...uniq(ank), `Ankiety: ${LINKS.ank}`, '');
         if (kal.length) out.push('📅 *Zmiany w kalendarzu:*', ...uniq(kal), `Kalendarz: ${LINKS.kal}`, `Terminarz: ${SITE}terminarz.html`, '');
         if (rep.length) out.push('🎼 *Zmiany w repertuarze:*', ...uniq(rep), `Repertuar: ${LINKS.rep}`, '');
         out.push('Do zobaczenia na próbie / koncercie! 🎶');
@@ -262,6 +262,8 @@
         save(q); edited = false; render();
     };
     window.waSetAdmin = v => { admin = !!v; render(); };
+    // usuwa wpis z listy (np. nowa ankieta usunięta, zanim powiadomienie poszło); zwraca usunięty wpis
+    window.waRemove = key => { const q = load(); const i = q.findIndex(x => x.key === key); if (i < 0) return null; const [x] = q.splice(i, 1); save(q); edited = false; render(); return x; };
     window.addEventListener('storage', e => { if (e.key === KEY) { edited = false; refreshText(); render(); } });
 
     $('waFab').onclick = () => { edited = false; refreshText(); $('waDlg').classList.remove('asking'); $('waDlg').showModal(); };
@@ -315,6 +317,7 @@ const pubLabel = id => { const m = members[id]; if (!m) return null; return m.sh
 const nameOf = id => { const m = members[id]; if (!m) return null; const sn = isAdmin && priv[id]?.surname; return sn ? `${m.name} ${sn}` : pubLabel(id); };
 const byName = (a, b) => (nameOf(a) || '').localeCompare(nameOf(b) || '', 'pl');
 const todayKey = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; };
+const waWhen = (date, time) => { const d = parseDate(date); return `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}${time ? `, godz. ${time}` : ''}`; };
 const MONTHS_GEN = ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 const MONTHS = ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
 const WD = ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
@@ -430,7 +433,16 @@ document.addEventListener('click', async ev => {
     }
     if (action === 'delete') {
         if (!confirm(`Usunąć wydarzenie „${events[eid].name}” razem z listą zapisanych?`)) return;
-        try { await update(ref(db, 'ankiety'), { [`wydarzenia/${eid}`]: null, [`zapisy/${eid}`]: null }); toast('✔ Usunięto wydarzenie'); }
+        const gone = { ...events[eid] };
+        try {
+            await update(ref(db, 'ankiety'), { [`wydarzenia/${eid}`]: null, [`zapisy/${eid}`]: null });
+            toast('✔ Usunięto wydarzenie');
+            if (gone.date >= todayKey()) {
+                const prev = window.waRemove?.('ank-' + eid);
+                // jeśli „nowa ankieta” nie została jeszcze wysłana – po prostu znika z listy
+                if (!prev?.isNew) window.waNotify?.('ank', `Ankieta „${gone.name}” (${waWhen(gone.date, gone.time)}) została usunięta – wydarzenie odwołane`, 'ank-' + eid, { sort: gone.date + ' ' + (gone.time || '') });
+            }
+        }
         catch { toast('Brak uprawnień', true); }
     }
 });
@@ -446,13 +458,19 @@ $('saveEvBtn').onclick = async () => {
     if (!name || !date) return toast('Podaj nazwę i datę wydarzenia', true);
     const data = { name, date, time: time || null, desc: desc || null, created: editingId ? (events[editingId]?.created || Date.now()) : Date.now() };
     try {
-        if (editingId) await set(ref(db, `ankiety/wydarzenia/${editingId}`), data);
-        else {
-            await set(push(ref(db, 'ankiety/wydarzenia')), data);
-            // powiadomienie WhatsApp (półautomat) – tylko dla nowej ankiety
-            const d = parseDate(date);
-            const when = `${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}${time ? `, godz. ${time}` : ''}`;
-            window.waNotify?.('ank', `Nowa ankieta dotycząca wydarzenia „${name}” dnia ${when}`, null, { sort: date + ' ' + (time || '') });
+        if (editingId) {
+            const old = events[editingId] || {};
+            await set(ref(db, `ankiety/wydarzenia/${editingId}`), data);
+            // zmiana przed wydarzeniem → powiadomienie (po wydarzeniu – nic)
+            if (date >= todayKey() || (old.date || '') >= todayKey()) {
+                const moved = old.date && (old.date !== date || (old.time || '') !== (time || '')) ? ` (wcześniej: ${waWhen(old.date, old.time)})` : '';
+                window.waNotify?.('ank', `Zmiana w ankiecie dotyczącej wydarzenia „${name}” dnia ${waWhen(date, time)}${moved}`, 'ank-' + editingId,
+                    { sort: date + ' ' + (time || ''), keepNew: `Nowa ankieta dotycząca wydarzenia „${name}” dnia ${waWhen(date, time)}` });
+            }
+        } else {
+            const r = push(ref(db, 'ankiety/wydarzenia'));
+            await set(r, data);
+            window.waNotify?.('ank', `Nowa ankieta dotycząca wydarzenia „${name}” dnia ${waWhen(date, time)}`, 'ank-' + r.key, { sort: date + ' ' + (time || ''), isNew: true });
         }
         toast(editingId ? '✔ Zapisano zmiany' : `✔ Dodano: ${name}`);
         resetForm();
