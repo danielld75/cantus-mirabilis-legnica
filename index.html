@@ -406,15 +406,17 @@
     const $ = id => document.getElementById(id);
     const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
     const save = q => { try { localStorage.setItem(KEY, JSON.stringify(q)); } catch {} };
-    const LINKS = { kal: SITE + 'index.html', rep: SITE + 'repertuar.html' };
+    const LINKS = { kal: SITE + 'index.html', rep: SITE + 'repertuar.html', ank: SITE + 'ankieta.html' };
 
     // Wiadomość: daty i rodzaj wydarzeń z kalendarza, nazwy repertuarów i utworów – bez szczegółów
     function compose(q) {
         const kal = q.filter(x => x.sec === 'kal').sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
         const rep = q.filter(x => x.sec === 'rep');
-        if (!kal.length && !rep.length) return '';
+        const ank = q.filter(x => x.sec === 'ank').sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
+        if (!kal.length && !rep.length && !ank.length) return '';
         const uniq = arr => [...new Set(arr.map(x => '• ' + x.text))];
         const out = ['🎵 *Cześć, Cantusy!* 👋', ''];
+        if (ank.length) out.push(`🗳️ *${ank.length > 1 ? 'Nowe ankiety' : 'Nowa ankieta'}:*`, ...uniq(ank), `Zapisz się: ${LINKS.ank}`, '');
         if (kal.length) out.push('📅 *Zmiany w kalendarzu:*', ...uniq(kal), `Kalendarz: ${LINKS.kal}`, `Terminarz: ${SITE}terminarz.html`, '');
         if (rep.length) out.push('🎼 *Zmiany w repertuarze:*', ...uniq(rep), `Repertuar: ${LINKS.rep}`, '');
         out.push('Do zobaczenia na próbie / koncercie! 🎶');
