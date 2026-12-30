@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Śpiewnik ks. Siedleckiego – Organista Helpdesk</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #c9a24d; --gold-soft: rgba(201,162,77,.14); --panel: #171717; --text: #eaeaea; --muted: #9a9a9a; --line: rgba(255,255,255,.08); --danger: #e06666; }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { margin: 0; background: #0b0b0b; color: var(--text); font-family: 'Inter', sans-serif; display: flex; flex-direction: column; }
+        button, input { font-family: inherit; font-size: 1rem; }
+        [hidden] { display: none !important; }
+        :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+        .bar { display: flex; align-items: center; gap: .5rem; padding: .55rem .8rem; background: #141414; border-bottom: 1px solid rgba(201,162,77,.25); flex-wrap: wrap; position: relative; z-index: 5; }
+        .bar a, .btn { color: var(--gold); text-decoration: none; border: 1px solid rgba(201,162,77,.4); background: transparent; border-radius: 9px; padding: .42rem .75rem; font-size: .88rem; cursor: pointer; white-space: nowrap; }
+        .bar a:hover, .btn:hover { background: var(--gold-soft); }
+        .btn:disabled { opacity: .35; cursor: default; }
+        .btn.solid { background: var(--gold); color: #111; font-weight: 600; }
+        .title { flex: 1 1 260px; min-width: 0; text-align: center; }
+        .title .nr { color: var(--gold); font-family: 'Playfair Display', serif; font-size: 1.35rem; margin-right: .4rem; }
+        .title .t { font-family: 'Playfair Display', serif; font-size: 1.25rem; }
+        .title small { display: block; color: var(--muted); font-size: .75rem; margin-top: .1rem; }
+
+        .search { position: relative; flex: 0 1 300px; min-width: 200px; }
+        .search input { width: 100%; background: #222; color: var(--text); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: .45rem .75rem; }
+        .results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 60vh; overflow: auto; background: #1b1b1b; border: 1px solid rgba(201,162,77,.35); border-radius: 12px; margin: 0; padding: .3rem; list-style: none; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+        .results li button { all: unset; display: flex; gap: .6rem; width: 100%; box-sizing: border-box; padding: .5rem .6rem; border-radius: 8px; cursor: pointer; font-size: .92rem; }
+        .results li button:hover, .results li button.on { background: var(--gold-soft); }
+        .results .n { color: var(--gold); min-width: 3.2rem; font-weight: 600; }
+        .results .s { display: block; color: var(--muted); font-size: .74rem; }
+        .results .empty { padding: .6rem; color: var(--muted); font-size: .88rem; }
+
+        #stage { flex: 1; overflow: auto; display: grid; place-items: center; padding: 8px; }
+        #pages { display: grid; gap: 8px; justify-content: center; align-content: center; }
+        #pages canvas { background: #fff; display: block; box-shadow: 0 6px 24px rgba(0,0,0,.6); border-radius: 2px; }
+        body.fitw #stage { place-items: start center; }
+
+        .setup { max-width: 560px; margin: 3rem auto; padding: 2rem; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; text-align: center; line-height: 1.55; }
+        .setup h1 { font-family: 'Playfair Display', serif; color: var(--gold); font-weight: 500; margin: 0 0 .5rem; }
+        .setup p { color: #cfcfcf; }
+        .setup small { color: var(--muted); display: block; margin-top: 1rem; }
+        .state { text-align: center; color: var(--muted); padding: 2rem; }
+        .spinner { width: 30px; height: 30px; border: 3px solid rgba(201,162,77,.25); border-top-color: var(--gold); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto .7rem; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .progress { width: 260px; height: 6px; background: #222; border-radius: 99px; margin: .8rem auto 0; overflow: hidden; }
+        .progress div { height: 100%; background: var(--gold); width: 0; transition: width .2s; }
+
+        @media (max-width: 720px) { .title { order: -1; flex-basis: 100%; } .search { flex: 1 1 100%; } }
+        @media print { .bar { display: none; } #stage { overflow: visible; padding: 0; } #pages canvas { box-shadow: none; } }
+    </style>
+</head>
+<body>
+
+<div class="bar">
+    <a href="organista.html">← Helpdesk</a>
+    <a href="index.html">Strona główna</a>
+    <button class="btn" id="prevBtn" title="Poprzednia pieśń (←)">◀</button>
+    <div class="title" id="title"><span class="t">Śpiewnik ks. Siedleckiego</span><small>wpisz min. 3 litery tytułu albo numer</small></div>
+    <button class="btn" id="nextBtn" title="Następna pieśń (→)">▶</button>
+    <div class="search">
+        <input id="q" type="search" placeholder="Szukaj: tytuł lub numer…" autocomplete="off" aria-label="Szukaj pieśni">
+        <ul class="results" id="results" hidden></ul>
+    </div>
+    <button class="btn" id="fitBtn" title="Dopasowanie: cała pieśń na ekranie / do szerokości">⤢</button>
+</div>
+
+<div id="stage">
+    <div class="state" id="state"><div class="spinner"></div>Wczytuję…</div>
+    <div class="setup" id="setup" hidden>
+        <h1>Wczytaj śpiewnik</h1>
+        <p>Wybierz plik PDF śpiewnika ks. Siedleckiego z tego urządzenia. Plik zostanie zapamiętany <b>tylko w tej przeglądarce</b> – nie trafia do internetu ani do bazy, więc wystarczy zrobić to raz na każdym urządzeniu.</p>
+        <button class="btn solid" id="pickBtn">📂 Wybierz plik PDF</button>
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+        <div class="progress" id="prog" hidden><div></div></div>
+        <small id="setupInfo">Wersja dla organistów, wydanie XLI (ok. 160 MB, 1423 strony).</small>
+    </div>
+    <div id="pages"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+// Spis pieśni (numer, tytuł, dział, strony w pliku PDF) – sam PDF jest tylko na urządzeniu użytkownika (IndexedDB).
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s ?? '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const keyNorm = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+
+let songs = [], byKey = {}, pdf = null, current = -1, fitAll = true;
+try { fitAll = localStorage.getItem('spiewnikFit') !== 'w'; } catch {}
+
+// ---------- IndexedDB ----------
+const DB = 'cmSpiewnik', STORE = 'pliki', KEY = 'siedlecki';
+function idb() {
+    return new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 1);
+        r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+}
+async function idbGet() {
+    const db = await idb();
+    return new Promise((res, rej) => { const t = db.transaction(STORE).objectStore(STORE).get(KEY); t.onsuccess = () => res(t.result || null); t.onerror = () => rej(t.error); });
+}
+async function idbPut(blob) {
+    const db = await idb();
+    return new Promise((res, rej) => { const t = db.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(blob, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
+
+async function openPdf(blob) {
+    $('state').hidden = false; $('setup').hidden = true;
+    $('state').innerHTML = '<div class="spinner"></div>Otwieram śpiewnik…';
+    const data = new Uint8Array(await blob.arrayBuffer());
+    pdf = await pdfjsLib.getDocument({ data, disableAutoFetch: true }).promise;
+    $('state').hidden = true;
+    route();
+}
+
+function showSetup(msg) {
+    $('state').hidden = true; $('setup').hidden = false;
+    if (msg) $('setupInfo').textContent = msg;
+}
+$('pickBtn').onclick = () => $('file').click();
+$('file').onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+        $('prog').hidden = false; $('prog').firstElementChild.style.width = '40%';
+        try { await idbPut(f); } catch (err) { console.warn('Nie zapisano w przeglądarce', err); }
+        $('prog').firstElementChild.style.width = '100%';
+        await openPdf(f);
+    } catch (err) { showSetup('Nie udało się otworzyć pliku: ' + (err.message || err)); }
+};
+
+// ---------- WYSZUKIWANIE ----------
+function search(q) {
+    const raw = q.trim(), nq = norm(raw);
+    if (/^\d/.test(raw)) {
+        const k = keyNorm(raw);
+        return songs.map((s, i) => [s, i]).filter(([s]) => keyNorm(s.k).startsWith(k)).slice(0, 40);
+    }
+    if (nq.replace(/ /g, '').length < 3) return null;
+    const words = nq.split(' ');
+    return songs.map((s, i) => [s, i, norm(s.t)])
+        .filter(([, , t]) => words.every(w => (' ' + t).includes(' ' + w) || t.includes(w)))
+        .sort((a, b) => (b[2].startsWith(nq) - a[2].startsWith(nq)) || a[2].localeCompare(b[2]))
+        .slice(0, 60).map(([s, i]) => [s, i]);
+}
+let resSel = -1, lastRes = [];
+function renderResults() {
+    const r = search($('q').value);
+    const ul = $('results');
+    if (!r) { ul.hidden = true; return; }
+    lastRes = r; resSel = r.length ? 0 : -1;
+    ul.innerHTML = r.length ? r.map(([s, i], j) => `<li><button data-i="${i}" class="${j === 0 ? 'on' : ''}"><span class="n">${esc(s.k)}</span><span>${esc(s.t)}<span class="s">${esc(s.s)}</span></span></button></li>`).join('')
+        : `<li class="empty">Nic nie znalazłem dla „${esc($('q').value.trim())}”.</li>`;
+    ul.hidden = false;
+}
+$('q').addEventListener('input', renderResults);
+$('q').addEventListener('focus', renderResults);
+$('q').addEventListener('keydown', e => {
+    const btns = [...$('results').querySelectorAll('button')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); if (!btns.length) return;
+        resSel = (resSel + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length;
+        btns.forEach((b, j) => b.classList.toggle('on', j === resSel)); btns[resSel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+        e.preventDefault(); if (btns[resSel]) btns[resSel].click();
+    } else if (e.key === 'Escape') { $('results').hidden = true; $('q').blur(); }
+});
+$('results').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    $('results').hidden = true; $('q').value = ''; $('q').blur();
+    go(Number(b.dataset.i));
+});
+document.addEventListener('click', e => { if (!e.target.closest('.search')) $('results').hidden = true; });
+
+// ---------- WYŚWIETLANIE ----------
+function go(i, push = true) {
+    if (i < 0 || i >= songs.length) return;
+    current = i;
+    const s = songs[i];
+    if (push) history.replaceState(null, '', `?nr=${encodeURIComponent(s.k)}`);
+    document.title = `${s.k}. ${s.t} – Śpiewnik ks. Siedleckiego`;
+    $('title').innerHTML = `<span class="nr">${esc(s.k)}</span><span class="t">${esc(s.t)}</span><small>${esc(s.s)} · str. ${s.p - 36}${s.e > s.p ? '–' + (s.e - 36) : ''}</small>`;
+    $('prevBtn').disabled = i === 0; $('nextBtn').disabled = i === songs.length - 1;
+    render();
+}
+
+let renderToken = 0;
+async function render() {
+    if (!pdf || current < 0) return;
+    const token = ++renderToken;
+    const s = songs[current];
+    const nums = []; for (let p = s.p; p <= s.e; p++) nums.push(p);
+    const pgs = await Promise.all(nums.map(n => pdf.getPage(n)));
+    if (token !== renderToken) return;
+    const vp1 = pgs[0].getViewport({ scale: 1 });
+    const stage = $('stage');
+    const W = stage.clientWidth - 16, H = stage.clientHeight - 16, gap = 8, n = pgs.length;
+    let best = { scale: 0, cols: 1 };
+    if (fitAll) {
+        for (let c = 1; c <= n; c++) {
+            const rows = Math.ceil(n / c);
+            const sc = Math.min((W - gap * (c - 1)) / (c * vp1.width), (H - gap * (rows - 1)) / (rows * vp1.height));
+            if (sc > best.scale) best = { scale: sc, cols: c };
+        }
+    } else {
+        const c = W > 1100 && n > 1 ? 2 : 1;
+        best = { scale: (W - gap * (c - 1)) / (c * vp1.width), cols: c };
+    }
+    document.body.classList.toggle('fitw', !fitAll);
+    const box = $('pages');
+    box.style.gridTemplateColumns = `repeat(${best.cols}, auto)`;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const canvases = pgs.map(() => document.createElement('canvas'));
+    await Promise.all(pgs.map(async (pg, j) => {
+        const vp = pg.getViewport({ scale: best.scale * dpr });
+        const c = canvases[j];
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.floor(vp.width / dpr) + 'px'; c.style.height = Math.floor(vp.height / dpr) + 'px';
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }));
+    if (token !== renderToken) return;
+    box.replaceChildren(...canvases);
+    stage.scrollTop = 0;
+}
+
+$('prevBtn').onclick = () => go(current - 1);
+$('nextBtn').onclick = () => go(current + 1);
+$('fitBtn').onclick = () => { fitAll = !fitAll; try { localStorage.setItem('spiewnikFit', fitAll ? 'a' : 'w'); } catch {} render(); };
+let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(render, 200); });
+document.addEventListener('keydown', e => {
+    if (e.target.matches('input')) return;
+    if (e.key === 'ArrowLeft') go(current - 1);
+    if (e.key === 'ArrowRight') go(current + 1);
+    if (e.key === '/') { e.preventDefault(); $('q').focus(); }
+});
+
+// ?nr=40  albo  ?q=Cicha noc (z Helpdesku, gdy brak numeru)
+function route() {
+    const p = new URLSearchParams(location.search);
+    const nr = p.get('nr'), q = p.get('q');
+    if (nr) {
+        const k = keyNorm(nr);
+        let i = songs.findIndex(s => keyNorm(s.k) === k);
+        if (i < 0) i = songs.findIndex(s => keyNorm(s.k) === k + 'a');
+        if (i < 0) i = songs.findIndex(s => keyNorm(s.k).startsWith(k.replace(/[a-z]+$/, '')));
+        if (i >= 0) return go(i, false);
+    }
+    if (q) {
+        const r = search(q) || [];
+        const nq = norm(q);
+        const exact = r.find(([s]) => norm(s.t) === nq) || (r.length === 1 && r[0]);
+        if (exact) return go(exact[1]);
+        $('q').value = q; renderResults(); $('q').focus();
+        if (!r.length) $('title').innerHTML = `<span class="t">Brak w śpiewniku</span><small>„${esc(q)}” – spróbuj wyszukać inaczej</small>`;
+        return;
+    }
+    $('q').focus();
+}
+
+(async () => {
+    try {
+        songs = await (await fetch('spiewnik-index.json')).json();
+        songs.forEach((s, i) => byKey[keyNorm(s.k)] = i);
+    } catch (e) { $('state').innerHTML = 'Nie udało się wczytać spisu pieśni.'; return; }
+    try {
+        const blob = await idbGet();
+        if (blob) await openPdf(blob); else showSetup();
+    } catch (e) { showSetup('Nie udało się odczytać zapamiętanego pliku – wybierz go ponownie.'); }
+})();
+</script>
+</body>
+</html>
