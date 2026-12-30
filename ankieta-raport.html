@@ -152,7 +152,7 @@ function render() {
 
     const e = events[current];
     const d = parseDate(e.date);
-    const signed = Object.keys(signups[current] || {}).filter(id => members[id]);
+    const signed = Object.keys(signups[current] || {}).filter(id => members[id] && signups[current][id]?.status !== 'nie');   // tylko osoby, które będą
     const groups = {};
     signed.forEach(id => { const v = members[id].voice || 'X'; (groups[v] ||= []).push(id); });
     Object.values(groups).forEach(g => g.sort((a, b) => sortName(a).localeCompare(sortName(b), 'pl')));
